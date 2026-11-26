@@ -2,7 +2,7 @@ import 'dotenv/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import express, { type Request, type Response } from 'express';
-import { handleParseSchedule } from './server/parseScheduleHandler.ts';
+import { handleParseSchedule } from './api/gemini/parse-schedule.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
