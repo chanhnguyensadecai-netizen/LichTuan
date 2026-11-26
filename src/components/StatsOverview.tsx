@@ -3,6 +3,7 @@ import { Schedule, UserRole } from '../types';
 import { Calendar, Users, MapPin, Clock, ArrowRight, AlertCircle, Plus, Sparkles } from 'lucide-react';
 import { isAfter, isToday, parseISO, startOfToday, format } from 'date-fns';
 import { TYPE_CONFIG } from '../constants';
+import { ColoredText } from '../lib/textColor';
 
 interface StatsOverviewProps {
   schedules: Schedule[];
@@ -137,7 +138,7 @@ export default function StatsOverview({ schedules, setCurrentTab, role }: StatsO
                         <Clock className="w-3 h-3" /> {s.startTime}
                       </span>
                     </div>
-                    <h4 className="font-bold text-sm text-gray-800 truncate group-hover:text-[#da251d] transition-colors">{s.title}</h4>
+                    <h4 className="font-bold text-sm text-gray-800 truncate group-hover:text-[#da251d] transition-colors"><ColoredText text={s.title} /></h4>
                     <div className="flex items-center gap-3 mt-1.5">
                       <p className="text-[10px] text-gray-500 items-center flex gap-1 truncate font-medium italic">
                         <MapPin className="w-3 h-3 text-[#da251d]" /> {s.location}

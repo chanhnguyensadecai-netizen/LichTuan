@@ -1,6 +1,6 @@
 {
   "name": "Quản lý Lịch công tác Đảng uỷ Xã",
   "description": "Hệ thống quản lý lịch công tác, hội họp và điều hành dành cho Đảng uỷ, UBND cấp xã.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

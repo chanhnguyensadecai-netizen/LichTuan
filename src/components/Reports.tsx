@@ -29,6 +29,7 @@ import {
 import { format, parseISO, startOfMonth, endOfMonth, isWithinInterval, subMonths, eachMonthOfInterval } from 'date-fns';
 import { TYPE_CONFIG } from '../constants';
 import * as XLSX from 'xlsx';
+import { ColoredText, stripColorTags } from '../lib/textColor';
 
 interface ReportsProps {
   schedules: Schedule[];
@@ -97,7 +98,7 @@ export default function Reports({ schedules }: ReportsProps) {
     const data = filteredSchedules.map(s => ({
       'Ngày': s.date,
       'Thời gian': s.startTime,
-      'Nội dung': s.title,
+      'Nội dung': stripColorTags(s.title),
       'Loại': TYPE_CONFIG[s.type]?.label || s.type,
       'Chủ trì': s.host,
       'Địa điểm': s.location,
@@ -333,7 +334,7 @@ export default function Reports({ schedules }: ReportsProps) {
                         <div className="text-[10px] text-slate-400">{s.startTime}</div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-xs font-bold text-slate-800 leading-snug">{s.title}</div>
+                        <div className="text-xs font-bold text-slate-800 leading-snug"><ColoredText text={s.title} /></div>
                       </td>
                       <td className="px-4 py-3">
                          <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-tight ${TYPE_CONFIG[s.type]?.color || 'bg-slate-100 text-slate-600'}`}>
@@ -401,7 +402,7 @@ export default function Reports({ schedules }: ReportsProps) {
                  <td className="border border-slate-300 p-2 text-xs">
                    {format(parseISO(s.date), 'dd/MM/yyyy')}<br />{s.startTime}
                  </td>
-                 <td className="border border-slate-300 p-2 text-xs font-bold">{s.title}</td>
+                 <td className="border border-slate-300 p-2 text-xs font-bold"><ColoredText text={s.title} /></td>
                  <td className="border border-slate-300 p-2 text-xs">{s.host}</td>
                  <td className="border border-slate-300 p-2 text-xs">{s.location}</td>
                </tr>

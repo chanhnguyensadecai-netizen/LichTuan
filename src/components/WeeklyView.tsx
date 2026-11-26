@@ -13,6 +13,7 @@ import {
 import { vi } from 'date-fns/locale';
 import { Printer, Download, ChevronLeft, ChevronRight, Clock, MapPin, Users, Share2 } from 'lucide-react';
 import { TYPE_CONFIG } from '../constants';
+import { ColoredText, stripColorTags } from '../lib/textColor';
 
 interface WeeklyViewProps {
   schedules: Schedule[];
@@ -48,7 +49,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
       if (daySchedules.length > 0) {
         content += `${format(day, 'EEEE, dd/MM/yyyy', { locale: vi }).toUpperCase()}\n`;
         daySchedules.forEach(s => {
-          content += `- ${s.startTime}: ${s.title}\n`;
+          content += `- ${s.startTime}: ${stripColorTags(s.title)}\n`;
           content += `  + Địa điểm: ${s.location}\n`;
           content += `  + Chủ trì: ${s.host}\n`;
           if (s.participants) {
@@ -166,7 +167,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       <td className="border-2 border-black p-2 align-top text-left">
                         <div className="flex gap-1">
                           <span className="shrink-0">-</span>
-                          <span className="font-medium leading-tight">{s.title}</span>
+                          <span className="font-medium leading-tight"><ColoredText text={s.title} /></span>
                         </div>
                       </td>
                       <td className="border-2 border-black p-2 align-top text-left">

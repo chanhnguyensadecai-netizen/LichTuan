@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { Schedule, ScheduleType, Priority } from '../types';
+import { stripColorTags } from './textColor';
 
 const TEMPLATE_HEADERS = [
   'Nội dung công tác', 
@@ -72,7 +73,7 @@ export const parseExcelFile = (file: File): Promise<Partial<Schedule>[]> => {
 
 export const exportSchedulesToExcel = (schedules: Schedule[]) => {
   const data = schedules.map(s => ({
-    'Tiêu đề': s.title,
+    'Tiêu đề': stripColorTags(s.title),
     'Ngày': s.date,
     'Giờ bắt đầu': s.startTime,
     'Giờ kết thúc': s.endTime || '',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { db, auth, OperationType, handleFirestoreError } from '../lib/firebase';
 import { collection, addDoc, updateDoc, doc } from 'firebase/firestore';
 import { Schedule, ScheduleType, Priority, UserProfile } from '../types';
@@ -16,9 +16,14 @@ import {
   Sparkles,
   Loader2,
   CheckCircle,
-  Clock3
+  Clock3,
+  Mic,
+  MicOff,
+  Palette,
+  RotateCcw
 } from 'lucide-react';
 import { parseScheduleWithAI } from '../services/geminiService';
+import { ColoredText, stripColorTags } from '../lib/textColor';
 
 interface ScheduleFormProps {
   onSuccess: () => void;
@@ -47,6 +52,151 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
   const [error, setError] = useState('');
   const [aiText, setAiText] = useState('');
   const [isAiParsing, setIsAiParsing] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+
+  const recognitionRef = useRef<any>(null);
+  const baseAiTextRef = useRef('');
+  const finalTranscriptRef = useRef('');
+  const titleTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const COLOR_PRESETS = [
+    { label: 'Đỏ', color: '#da251d' },
+    { label: 'Xanh dương', color: '#1d4ed8' },
+    { label: 'Xanh lá', color: '#15803d' },
+    { label: 'Cam', color: '#b45309' },
+    { label: 'Tím', color: '#7e22ce' },
+  ];
+
+  const applyTitleColor = (color: string | null) => {
+    const textarea = titleTextareaRef.current;
+    const current = formData.title;
+
+    if (textarea) {
+      const start = textarea.selectionStart ?? 0;
+      const end = textarea.selectionEnd ?? 0;
+
+      if (start !== end) {
+        const selectedRaw = current.slice(start, end);
+        const cleanSelected = stripColorTags(selectedRaw);
+        const replacement = color ? `<span style="color:${color}">${cleanSelected}</span>` : cleanSelected;
+        const updated = current.slice(0, start) + replacement + current.slice(end);
+        setFormData({ ...formData, title: updated });
+        requestAnimationFrame(() => {
+          textarea.focus();
+          textarea.setSelectionRange(start, start + replacement.length);
+        });
+        return;
+      }
+
+      if (!current.trim()) {
+        if (!color) return;
+        const openTag = `<span style="color:${color}">`;
+        const template = `${openTag}</span>`;
+        setFormData({ ...formData, title: template });
+        requestAnimationFrame(() => {
+          textarea.focus();
+          textarea.setSelectionRange(openTag.length, openTag.length);
+        });
+        return;
+      }
+    }
+
+    const cleanAll = stripColorTags(current);
+    const updatedAll = color ? `<span style="color:${color}">${cleanAll}</span>` : cleanAll;
+    setFormData({ ...formData, title: updatedAll });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    setError('');
+
+    if (isListening && recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setError('Trình duyệt hiện tại chưa hỗ trợ nhập giọng nói trực tiếp. Vui lòng dùng Chrome/Safari hoặc nút Micro trên bàn phím.');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'vi-VN';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      baseAiTextRef.current = aiText.trim();
+      finalTranscriptRef.current = '';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+
+      recognition.onresult = (event: any) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscriptRef.current = [finalTranscriptRef.current, transcript.trim()]
+              .filter(Boolean)
+              .join(' ');
+          } else {
+            interim += transcript;
+          }
+        }
+        const combined = [baseAiTextRef.current, finalTranscriptRef.current, interim.trim()]
+          .filter(Boolean)
+          .join(' ');
+        setAiText(combined);
+      };
+
+      recognition.onerror = (event: any) => {
+        if (event.error === 'aborted') {
+          setIsListening(false);
+          return;
+        }
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          setError('Vui lòng cấp quyền Micro cho trình duyệt để nhập lịch bằng giọng nói.');
+        } else if (event.error === 'no-speech') {
+          setError('Không nghe thấy giọng nói. Vui lòng bấm Micro và nói lại.');
+        } else if (event.error === 'network') {
+          setError('Lỗi kết nối mạng khi nhận diện giọng nói.');
+        } else {
+          setError('Không thể nhận diện giọng nói. Vui lòng thử lại.');
+        }
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch (err: any) {
+      console.error('Voice recognition error:', err);
+      setError('Không thể khởi động Micro: ' + (err?.message || 'Lỗi không xác định'));
+      setIsListening(false);
+    }
+  };
 
   const handleAiImport = async (autoSave = false) => {
     if (!aiText.trim()) return;
@@ -180,17 +330,37 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
               <p className="text-[11px] text-yellow-700 mb-4 italic">
                 Dán nội dung từ văn bản hoặc tin nhắn (ví dụ: "Thứ 2 này họp chi bộ lúc 8h sáng tại phòng 1, Đ/c Bí thư chủ trì").
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <textarea
                   value={aiText}
                   onChange={(e) => setAiText(e.target.value)}
-                  className="flex-1 px-4 py-2 text-sm bg-white border border-yellow-200 rounded-xl focus:ring-1 focus:ring-yellow-500 outline-none min-h-[60px]"
-                  placeholder="Nhập nội dung lịch công tác..."
+                  className="flex-1 px-4 py-2 text-sm bg-white border border-yellow-200 rounded-xl focus:ring-1 focus:ring-yellow-500 outline-none min-h-[84px]"
+                  placeholder="Nhập nội dung lịch công tác hoặc bấm Micro để nói..."
                 />
-                <div className="flex flex-col gap-2">
+                <div className="flex sm:flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => handleAiImport(false)}
+                    onClick={toggleVoiceInput}
+                    disabled={isAiParsing || loading}
+                    title={isListening ? 'Dừng ghi âm' : 'Nhập bằng giọng nói tiếng Việt'}
+                    className={`px-4 py-2 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer ${
+                      isListening
+                        ? 'bg-red-600 hover:bg-red-700 text-white animate-pulse'
+                        : 'bg-white hover:bg-yellow-100 text-yellow-800 border border-yellow-300'
+                    }`}
+                  >
+                    {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-red-600" />}
+                    {isListening ? 'Đang nghe... (Dừng)' : 'Nói (Micro)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isListening && recognitionRef.current) {
+                        try { recognitionRef.current.stop(); } catch {}
+                        setIsListening(false);
+                      }
+                      handleAiImport(false);
+                    }}
                     disabled={isAiParsing || !aiText.trim() || loading}
                     className="px-4 py-2 bg-yellow-100 hover:bg-yellow-200 text-yellow-800 rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
@@ -199,7 +369,13 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleAiImport(true)}
+                    onClick={() => {
+                      if (isListening && recognitionRef.current) {
+                        try { recognitionRef.current.stop(); } catch {}
+                        setIsListening(false);
+                      }
+                      handleAiImport(true);
+                    }}
                     disabled={isAiParsing || !aiText.trim() || loading}
                     className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
@@ -208,6 +384,12 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
                   </button>
                 </div>
               </div>
+              {isListening && (
+                <p className="mt-2 text-[11px] font-medium text-red-600 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
+                  Đang thu âm giọng nói tiếng Việt... Nói xong hãy bấm nút "Đang nghe... (Dừng)", rồi bấm "Phân tích" hoặc "Thêm vào lịch".
+                </p>
+              )}
               {error && (
                 <div className="mt-3 p-3 bg-red-50 text-red-600 text-[11px] rounded-xl flex items-center gap-2 border border-red-100">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -220,16 +402,60 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
             {/* Left Column */}
             <div className="space-y-6">
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-2">
-                  <FileText className="w-3.5 h-3.5" /> Nội dung công tác *
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                    <FileText className="w-3.5 h-3.5" /> Nội dung công tác *
+                  </label>
+                  <div className="flex items-center gap-1.5 bg-slate-100 px-2 py-1 rounded-xl border border-slate-200">
+                    <Palette className="w-3.5 h-3.5 text-slate-500 mr-0.5" />
+                    {COLOR_PRESETS.map((preset) => (
+                      <button
+                        key={preset.color}
+                        type="button"
+                        onClick={() => applyTitleColor(preset.color)}
+                        title={`Tô chữ màu ${preset.label} (bôi đen đoạn cần tô rồi bấm)`}
+                        className="w-4 h-4 rounded-full border border-white shadow-sm hover:scale-110 transition-transform cursor-pointer"
+                        style={{ backgroundColor: preset.color }}
+                      />
+                    ))}
+                    <label
+                      title="Chọn màu chữ tùy chỉnh"
+                      className="w-4 h-4 rounded-full border border-slate-300 bg-gradient-to-tr from-red-500 via-yellow-400 to-blue-500 cursor-pointer overflow-hidden flex items-center justify-center hover:scale-110 transition-transform"
+                    >
+                      <input
+                        type="color"
+                        defaultValue="#da251d"
+                        onChange={(e) => applyTitleColor(e.target.value)}
+                        className="opacity-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => applyTitleColor(null)}
+                      title="Xóa màu chữ (về mặc định)"
+                      className="ml-0.5 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:text-red-600 hover:bg-white rounded flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Mặc định
+                    </button>
+                  </div>
+                </div>
                 <textarea
+                  ref={titleTextareaRef}
                   required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-red-500 outline-none text-sm transition-all min-h-[100px]"
                   placeholder="Ví dụ: Họp Ban Thường vụ định kỳ tháng 05/2026..."
                 />
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Mẹo: Bôi đen đoạn chữ (ví dụ [Bổ sung]) rồi bấm chọn màu bên trên để đổi màu chữ.
+                </p>
+                {/<span\b/i.test(formData.title) && (
+                  <div className="mt-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 mr-1.5">Xem trước:</span>
+                    <span className="font-bold"><ColoredText text={formData.title} /></span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">

@@ -27,6 +27,7 @@ import { vi } from 'date-fns/locale';
 import { deleteDoc, doc, updateDoc, collection, addDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType, auth } from '../lib/firebase';
 import { downloadExcelTemplate, parseExcelFile } from '../lib/excel';
+import { ColoredText, stripColorTags } from '../lib/textColor';
 
 interface ScheduleListProps {
   schedules: Schedule[];
@@ -45,7 +46,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const filtered = schedules.filter(s => {
-    const matchesSearch = s.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    const matchesSearch = stripColorTags(s.title).toLowerCase().includes(searchTerm.toLowerCase()) || 
                          s.host.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          s.location.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = filterType === 'all' || s.type === filterType;
@@ -67,7 +68,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
   const handleShareZalo = async (s: Schedule) => {
     const content = `THÔNG BÁO LỊCH CÔNG TÁC\n\n` +
       `- Thời gian: ${format(parseISO(s.date), 'EEEE, dd/MM/yyyy', { locale: vi })}, ${s.startTime}\n` +
-      `- Nội dung: ${s.title}\n` +
+      `- Nội dung: ${stripColorTags(s.title)}\n` +
       `- Địa điểm: ${s.location}\n` +
       `- Thường trực Đảng uỷ: ${s.host}\n` +
       (s.participants ? `- Thành phần: ${s.participants}\n` : '');
@@ -251,7 +252,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
                             {TYPE_CONFIG[s.type].label}
                           </span>
                         </div>
-                        <p className="font-bold text-gray-800 leading-snug">{s.title}</p>
+                        <p className="font-bold text-gray-800 leading-snug"><ColoredText text={s.title} /></p>
                       </div>
                     </td>
                     <td className="px-6 py-4 border-r border-gray-100 italic text-gray-500">
