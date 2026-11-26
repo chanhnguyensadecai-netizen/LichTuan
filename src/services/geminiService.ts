@@ -1,6 +1,15 @@
 import { GoogleGenAI, Type } from "@google/genai";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+let aiClient: GoogleGenAI | null = null;
+
+function getAIClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  if (!aiClient) {
+    aiClient = new GoogleGenAI({ apiKey });
+  }
+  return aiClient;
+}
 
 export interface ParsedSchedule {
   title: string;
@@ -15,6 +24,11 @@ export interface ParsedSchedule {
 
 export async function parseScheduleWithAI(text: string): Promise<ParsedSchedule | null> {
   try {
+    const ai = getAIClient();
+    if (!ai) {
+      console.warn('GEMINI_API_KEY is not configured');
+      return null;
+    }
     const today = new Date().toISOString().split('T')[0];
     const response = await ai.models.generateContent({
       model: "gemini-3-flash-preview",

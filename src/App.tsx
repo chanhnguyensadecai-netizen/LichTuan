@@ -153,6 +153,15 @@ export default function App() {
         }
       } catch (err) {
         console.error('Error in onAuthStateChanged:', err);
+        setUser(null);
+        setProfile({
+          id: 'guest',
+          email: '',
+          fullName: 'Khách xem',
+          role: 'viewer' as UserRole,
+          position: 'Người xem công khai',
+          createdAt: new Date().toISOString(),
+        } as UserProfile);
       } finally {
         setLoading(false);
       }
@@ -177,6 +186,15 @@ export default function App() {
   if (currentTab === 'login') {
     return <Login />;
   }
+
+  const activeProfile: UserProfile = profile || {
+    id: 'guest',
+    email: '',
+    fullName: 'Khách xem',
+    role: 'viewer' as UserRole,
+    position: 'Người xem công khai',
+    createdAt: new Date().toISOString(),
+  };
 
   return (
     <div className="flex h-screen bg-slate-100 overflow-hidden font-sans relative">
@@ -211,7 +229,7 @@ export default function App() {
           setCurrentTab(tab);
           if (window.innerWidth < 1024) setIsSidebarOpen(false);
         }} 
-        profile={profile} 
+        profile={activeProfile} 
         orgName={settings?.orgName}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -227,7 +245,7 @@ export default function App() {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden transition-all duration-300 lg:ml-52 print:ml-0">
         <Header 
-          profile={profile} 
+          profile={activeProfile} 
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} 
           setCurrentTab={setCurrentTab}
         />
@@ -235,7 +253,7 @@ export default function App() {
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
           <Dashboard 
             currentTab={currentTab} 
-            profile={profile} 
+            profile={activeProfile} 
             setCurrentTab={setCurrentTab}
           />
         </main>
