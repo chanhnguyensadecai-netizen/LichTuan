@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { auth, db } from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, getDocs, collection, query, limit, where, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, getDocs, collection, query, limit, where, deleteDoc } from 'firebase/firestore';
 import { UserProfile, UserRole } from './types';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
@@ -40,7 +40,18 @@ export default function App() {
         const settingsRef = doc(db, 'settings', 'system_config');
         const settingsSnap = await getDoc(settingsRef);
         if (settingsSnap.exists()) {
-          setSettings(settingsSnap.data());
+          const data = settingsSnap.data();
+          if (data?.orgName) {
+            data.orgName = data.orgName
+              .replace(/ỦY/g, 'UỶ')
+              .replace(/Ủy/g, 'Uỷ')
+              .replace(/ủy/g, 'uỷ')
+              .replace(/\u1EE6Y/g, 'U\u1EF6')
+              .replace(/\u1EE7y/g, 'u\u1EF7')
+              .replace(/\u1EE6y/g, 'U\u1EF7')
+              .replace(/Ủ/g, 'U');
+          }
+          setSettings(data);
         }
       } catch (settingsErr) {
         console.error('Error fetching settings in App:', settingsErr);
@@ -61,19 +72,14 @@ export default function App() {
 
           if (docSnap.exists()) {
             const data = docSnap.data();
-            const normalizedEmail = firebaseUser.email?.toLowerCase().trim() || '';
-            const isOwner = normalizedEmail === 'chanhnguyensadecai@gmail.com';
-
+            // Force admin for the main user email
+            const isOwner = firebaseUser.email?.toLowerCase() === 'chanhnguyensadecai@gmail.com';
             if (isOwner && data.role !== 'admin') {
-              // Chỉ sửa nếu tài khoản chủ chưa có quyền admin
               const updatedProfile = { ...data, role: 'admin', position: 'Quản trị viên hệ thống' };
               await setDoc(docRef, updatedProfile, { merge: true });
               userProfile = { id: firebaseUser.uid, ...updatedProfile } as UserProfile;
             } else {
-              // Dùng ngay profile hiện có - không query thêm
               userProfile = { id: firebaseUser.uid, ...data } as UserProfile;
-              // Cập nhật lastLogin bất đồng bộ - không chặn đăng nhập
-              updateDoc(docRef, { lastLogin: new Date().toISOString() }).catch(() => {});
             }
           } else {
             // Check if there is a pre-authorized account with this email

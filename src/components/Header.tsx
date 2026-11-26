@@ -36,7 +36,7 @@ export default function Header({ profile, onToggleSidebar, setCurrentTab }: Head
           <Menu className="w-5 h-5" />
         </button>
         <h2 className="text-sm md:text-lg font-bold text-gray-800 uppercase tracking-tight truncate max-w-[150px] md:max-w-none">
-          LỊCH CÔNG TÁC ĐẢNG ỦY
+          LỊCH CÔNG TÁC ĐẢNG UỶ
         </h2>
         <span className="hidden lg:inline-flex bg-yellow-100 text-yellow-800 text-[11px] font-bold px-2 py-1 rounded">TUẦN HIỆN TẠI</span>
       </div>

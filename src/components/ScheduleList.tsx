@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import AttachmentManager from './AttachmentManager';
+import React, { useState } from 'react';
 import { Schedule, UserRole } from '../types';
 import { 
   Search, 
@@ -20,15 +19,12 @@ import {
   Download,
    Upload,
   Loader2,
-  Share2,
-  Paperclip,
-  ExternalLink
+  Share2
 } from 'lucide-react';
 import { TYPE_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG } from '../constants';
 import { format, parseISO } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { deleteDoc, doc, updateDoc, collection, addDoc, query, onSnapshot } from 'firebase/firestore';
-import { Attachment } from '../types';
+import { deleteDoc, doc, updateDoc, collection, addDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType, auth } from '../lib/firebase';
 import { downloadExcelTemplate, parseExcelFile } from '../lib/excel';
 
@@ -47,23 +43,6 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
   const [showFilters, setShowFilters] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [attachmentSchedule, setAttachmentSchedule] = useState<Schedule | null>(null);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-
-  useEffect(() => {
-    // Chỉ load attachments khi cần - dùng timeout để không chặn render ban đầu
-    const timer = setTimeout(() => {
-      const q = query(collection(db, 'attachments'));
-      const unsub = onSnapshot(q, (snap) => {
-        setAttachments(snap.docs.map(d => ({ id: d.id, ...d.data() } as Attachment)));
-      });
-      return () => unsub();
-    }, 2000); // Delay 2s sau khi component mount
-    return () => clearTimeout(timer);
-  }, []);
-
-  const getAttachmentsForSchedule = (scheduleId: string) =>
-    attachments.filter(a => a.scheduleId === scheduleId);
 
   const filtered = schedules.filter(s => {
     const matchesSearch = s.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -90,7 +69,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
       `- Thời gian: ${format(parseISO(s.date), 'EEEE, dd/MM/yyyy', { locale: vi })}, ${s.startTime}\n` +
       `- Nội dung: ${s.title}\n` +
       `- Địa điểm: ${s.location}\n` +
-      `- Thường trực Đảng ủy: ${s.host}\n` +
+      `- Thường trực Đảng uỷ: ${s.host}\n` +
       (s.participants ? `- Thành phần: ${s.participants}\n` : '');
     
     try {
@@ -248,7 +227,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
                 <th className="px-6 py-3 border-r border-gray-200 w-28">Thời gian</th>
                 <th className="px-6 py-3 border-r border-gray-200">Nội dung công tác</th>
                 <th className="px-6 py-3 border-r border-gray-200 w-48">Địa điểm/Thành phần</th>
-                <th className="px-6 py-3 border-r border-gray-200 w-32">Thường trực Đảng ủy</th>
+                <th className="px-6 py-3 border-r border-gray-200 w-32">Thường trực Đảng uỷ</th>
                 <th className="px-6 py-3 border-r border-gray-200 w-24 text-center">Trạng thái</th>
                 <th className="px-6 py-3 text-right">Thao tác</th>
               </tr>
@@ -272,25 +251,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
                             {TYPE_CONFIG[s.type].label}
                           </span>
                         </div>
-                        <p className="font-bold text-gray-800 leading-snug" dangerouslySetInnerHTML={{ __html: s.title }} />
-                        {getAttachmentsForSchedule(s.id).length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {getAttachmentsForSchedule(s.id).map(att => (
-                              <a
-                                key={att.id}
-                                href={att.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-50 text-purple-600 border border-purple-200 rounded text-[10px] font-bold hover:bg-purple-100 transition-colors"
-                                title={att.name}
-                                onClick={e => e.stopPropagation()}
-                              >
-                                <Paperclip className="w-2.5 h-2.5 shrink-0" />
-                                <span className="truncate max-w-[100px]">{att.name}</span>
-                              </a>
-                            ))}
-                          </div>
-                        )}
+                        <p className="font-bold text-gray-800 leading-snug">{s.title}</p>
                       </div>
                     </td>
                     <td className="px-6 py-4 border-r border-gray-100 italic text-gray-500">
@@ -344,13 +305,6 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
                             >
                               <Share2 className="w-4 h-4" />
                             </button>
-                            <button
-                              onClick={() => setAttachmentSchedule(s)}
-                              className="p-2 text-purple-600 hover:bg-purple-50 rounded transition-colors cursor-pointer"
-                              title="Tài liệu đính kèm"
-                            >
-                              <Paperclip className="w-4 h-4" />
-                            </button>
                             <button 
                               onClick={() => onDuplicate(s)}
                               className="p-2 text-orange-600 hover:bg-orange-50 rounded transition-colors cursor-pointer"
@@ -389,16 +343,6 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
           </table>
         </div>
       </div>
-
-      {/* Attachment Manager Modal */}
-      {attachmentSchedule && (
-        <AttachmentManager
-          scheduleId={attachmentSchedule.id}
-          scheduleTitle={attachmentSchedule.title}
-          role={role}
-          onClose={() => setAttachmentSchedule(null)}
-        />
-      )}
     </div>
   );
 }

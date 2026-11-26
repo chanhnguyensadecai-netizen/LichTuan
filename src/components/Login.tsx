@@ -12,7 +12,7 @@ export default function Login() {
   const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [orgName, setOrgName] = useState('Đảng ủy Xã Tân Bình');
+  const [orgName, setOrgName] = useState('Đảng uỷ Xã Tân Dương');
 
   useEffect(() => {
     const fetchOrgName = async () => {
@@ -20,7 +20,15 @@ export default function Login() {
         const docRef = doc(db, 'settings', 'system_config');
         const docSnap = await getDoc(docRef);
         if (docSnap.exists() && docSnap.data().orgName) {
-          setOrgName(docSnap.data().orgName);
+          const fetchedOrg = docSnap.data().orgName
+            .replace(/ỦY/g, 'UỶ')
+            .replace(/Ủy/g, 'Uỷ')
+            .replace(/ủy/g, 'uỷ')
+            .replace(/\u1EE6Y/g, 'U\u1EF6')
+            .replace(/\u1EE7y/g, 'u\u1EF7')
+            .replace(/\u1EE6y/g, 'U\u1EF7')
+            .replace(/Ủ/g, 'U');
+          setOrgName(fetchedOrg);
         }
       } catch (err) {
         console.error("Error fetching org name for login:", err);
@@ -235,7 +243,7 @@ export default function Login() {
         </div>
 
         <p className="text-center text-gray-400 text-[10px] mt-8 uppercase font-bold tracking-widest opacity-50">
-          Ban Tuyên giáo & Văn phòng Đảng ủy - 2026
+          Ban Tuyên giáo & Văn phòng Đảng uỷ - 2026
         </p>
       </motion.div>
     </div>

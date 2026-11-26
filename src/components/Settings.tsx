@@ -6,7 +6,7 @@ import { exportSchedulesToExcel } from '../lib/excel';
 import { Schedule } from '../types';
 
 export default function Settings() {
-  const [orgName, setOrgName] = useState('Đảng ủy Xã Tân Dương');
+  const [orgName, setOrgName] = useState('Đảng uỷ Xã Tân Dương');
   const [address, setAddress] = useState('Số 01, Đường Lê Lợi, Xã Tân Dương');
   const [emailOnNew, setEmailOnNew] = useState(true);
   const [remindBefore30m, setRemindBefore30m] = useState(true);
@@ -26,7 +26,15 @@ export default function Settings() {
         
         if (docSnap.exists()) {
           const data = docSnap.data();
-          setOrgName(data.orgName || 'Đảng ủy Xã Tân Dương');
+          const cleanOrg = (data.orgName || 'Đảng uỷ Xã Tân Dương')
+            .replace(/ỦY/g, 'UỶ')
+            .replace(/Ủy/g, 'Uỷ')
+            .replace(/ủy/g, 'uỷ')
+            .replace(/\u1EE6Y/g, 'U\u1EF6')
+            .replace(/\u1EE7y/g, 'u\u1EF7')
+            .replace(/\u1EE6y/g, 'U\u1EF7')
+            .replace(/Ủ/g, 'U');
+          setOrgName(cleanOrg);
           setAddress(data.address || 'Số 01, Đường Lê Lợi, Xã Tân Dương');
           setEmailOnNew(data.emailOnNew ?? true);
           setRemindBefore30m(data.remindBefore30m ?? true);
@@ -46,14 +54,23 @@ export default function Settings() {
     setSaving(true);
     setSuccess(false);
     try {
+      const cleanOrg = orgName
+        .replace(/ỦY/g, 'UỶ')
+        .replace(/Ủy/g, 'Uỷ')
+        .replace(/ủy/g, 'uỷ')
+        .replace(/\u1EE6Y/g, 'U\u1EF6')
+        .replace(/\u1EE7y/g, 'u\u1EF7')
+        .replace(/\u1EE6y/g, 'U\u1EF7')
+        .replace(/Ủ/g, 'U');
       await setDoc(doc(db, 'settings', 'system_config'), {
-        orgName,
+        orgName: cleanOrg,
         address,
         emailOnNew,
         remindBefore30m,
         weeklyReport,
         updatedAt: new Date().toISOString()
       });
+      setOrgName(cleanOrg);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {

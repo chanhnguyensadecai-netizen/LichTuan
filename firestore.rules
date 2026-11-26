@@ -1,85 +1,86 @@
 rules_version = '2';
-
-// ==========================================================================
-// LƯU Ý QUAN TRỌNG:
-// File firestore.rules trước đây trong repo đã bị lỗi - nội dung bên trong
-// thực ra là code của component AttachmentManager.tsx (dán nhầm file), nên
-// không phải là security rules hợp lệ. Vì vậy mỗi lần deploy rules đều thất
-// bại và Firebase vẫn chạy bộ rules CŨ (không hiểu field "status" mới) -
-// đây chính là lý do lịch admin vừa thêm/sửa không hiển thị cho user khác,
-// trong khi lịch cũ vẫn xem bình thường.
-//
-// File này được viết lại dựa theo đúng cấu trúc dữ liệu hiện tại của app
-// (xem src/types.ts, src/App.tsx, src/components/*.tsx).
-// SAU KHI PUSH FILE NÀY LÊN GITHUB, BẠN VẪN PHẢI DEPLOY THỦ CÔNG LÊN FIREBASE
-// (xem hướng dẫn cuối chat) - Vercel/GitHub KHÔNG tự deploy Firestore rules.
-// ==========================================================================
-
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
 
+    // Helper functions
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // Lấy role của người dùng đang đăng nhập từ document users/{uid}
-    function userRole() {
-      return isSignedIn()
-        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
-        : null;
+    function getUserData() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(userPath) ? get(userPath).data : {"role": "viewer"};
     }
 
-    function isElevated() {
-      // admin / office / leader: được tự động duyệt lịch, quản lý tài liệu...
-      return isSignedIn() && userRole() in ['admin', 'office', 'leader'];
+    function hasRole(roles) {
+      return isSignedIn() && getUserData().role in roles;
     }
 
-    function isAdmin() {
-      return isSignedIn() && userRole() == 'admin';
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    // ---------------- users (hồ sơ & phân quyền tài khoản) ----------------
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isValidUser(data) {
+      return data.email is string && data.email.size() <= 100
+          && data.role in ['admin', 'office', 'leader', 'viewer']
+          && (data.fullName == null || (data.fullName is string && data.fullName.size() <= 100))
+          && (data.position == null || (data.position is string && data.position.size() <= 100));
+    }
+
+    function isValidSchedule(data) {
+      return data.title is string && data.title.size() <= 1000
+          && data.date is string && data.date.size() <= 20
+          && data.startTime is string && data.startTime.size() <= 10
+          && data.type in ['meeting', 'fieldwork', 'event', 'other']
+          && data.priority in ['low', 'medium', 'high']
+          && data.status in ['pending', 'approved', 'rejected']
+          && data.createdBy is string
+          && data.createdAt is string
+          && data.updatedAt is string;
+    }
+
+    // User profiles
     match /users/{userId} {
-      // Cho phép đọc khi đã đăng nhập (dùng để đối chiếu quyền, danh sách quản trị...)
       allow read: if isSignedIn();
-
-      // Tạo mới: chính chủ tự tạo hồ sơ của mình (đăng nhập lần đầu),
-      // hoặc admin tạo tài khoản "chờ kích hoạt" (dùng email làm id tạm)
-      allow create: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-
-      // Cập nhật: chính chủ (vd cập nhật lastLogin) hoặc admin (đổi quyền)
-      allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-
-      // Xóa: admin, hoặc chính người dùng xóa hồ sơ "chờ kích hoạt" trùng email của mình
-      // (xem App.tsx - xóa preAuthDoc sau khi đã tạo hồ sơ thật theo uid)
-      allow delete: if isAdmin() ||
-        (isSignedIn() && resource.data.email == request.auth.token.email);
+      allow create: if isSignedIn() && (isOwner(userId) || hasRole(['admin'])) && isValidId(userId) && isValidUser(incoming());
+      allow update: if isSignedIn() && (isOwner(userId) || hasRole(['admin'])) && isValidId(userId) && isValidUser(incoming());
+      allow delete: if hasRole(['admin']) && isValidId(userId);
     }
 
-    // ---------------- schedules (lịch công tác) ----------------
+    // Schedules
     match /schedules/{scheduleId} {
-      // Đọc công khai: app có màn "Lịch công tác tuần" cho khách chưa đăng nhập xem
       allow read: if true;
-
-      // Tạo lịch: chỉ cần đăng nhập (vai trò thường -> lưu ở trạng thái "pending")
-      allow create: if isSignedIn();
-
-      // Sửa/xóa: admin/office/leader sửa được mọi lịch, người tạo sửa được lịch của mình
-      allow update, delete: if isElevated() ||
-        (isSignedIn() && resource.data.createdBy == request.auth.uid);
+      allow create: if hasRole(['admin', 'office', 'leader']) 
+                    && isValidId(scheduleId) 
+                    && isValidSchedule(incoming())
+                    && incoming().createdBy == request.auth.uid;
+      allow update: if hasRole(['admin', 'office', 'leader']) 
+                    && isValidId(scheduleId) 
+                    && isValidSchedule(incoming())
+                    && (incoming().status != 'approved' || hasRole(['admin', 'office']));
+      allow delete: if hasRole(['admin', 'office', 'leader']);
     }
 
-    // ---------------- attachments (tài liệu đính kèm - dạng link) ----------------
-    match /attachments/{attachmentId} {
+    // Settings
+    match /settings/system_config {
       allow read: if true;
-      allow create: if isElevated();
-      allow update, delete: if isElevated();
     }
 
-    // ---------------- settings (cấu hình hệ thống chung) ----------------
-    match /settings/{settingId} {
-      allow read: if true;
-      allow write: if isAdmin();
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if hasRole(['admin']);
     }
   }
 }

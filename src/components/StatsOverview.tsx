@@ -164,7 +164,7 @@ export default function StatsOverview({ schedules, setCurrentTab, role }: StatsO
            <div>
               <h3 className="text-xl font-bold mb-3 tracking-tight uppercase">Điều hành Thông minh</h3>
               <p className="text-red-100 text-[11px] leading-relaxed opacity-80 font-medium">
-                Hệ thống quản lý hành chính tập trung dành cho Đảng ủy Xã. Đảm bảo tính chính xác, kịp thời và minh bạch trong mọi hoạt động.
+                Hệ thống quản lý hành chính tập trung dành cho Đảng uỷ Xã. Đảm bảo tính chính xác, kịp thời và minh bạch trong mọi hoạt động.
               </p>
            </div>
            

@@ -29,6 +29,19 @@ interface SidebarProps {
   onClose: () => void;
 }
 
+function formatDangUy(text?: string): string {
+  if (!text) return 'ĐẢNG UỶ XÃ TÂN DƯƠNG';
+  let s = text.normalize('NFC');
+  s = s.replace(/ỦY/g, 'UỶ')
+       .replace(/Ủy/g, 'Uỷ')
+       .replace(/ủy/g, 'uỷ')
+       .replace(/\u1EE6Y/g, 'U\u1EF6')
+       .replace(/\u1EE7y/g, 'u\u1EF7')
+       .replace(/\u1EE6y/g, 'U\u1EF7')
+       .replace(/Ủ/g, 'U');
+  return s.toUpperCase().replace(/ỦY/g, 'UỶ').replace(/\u1EE6Y/g, 'U\u1EF6').replace(/Ủ/g, 'U');
+}
+
 export default function Sidebar({ currentTab, setCurrentTab, profile, orgName, isOpen, onClose }: SidebarProps) {
   const role = profile.role;
   const menuItems = [
@@ -57,7 +70,7 @@ export default function Sidebar({ currentTab, setCurrentTab, profile, orgName, i
         >
           <h1 className="text-[12px] font-black uppercase tracking-tight leading-tight text-yellow-400 drop-shadow-sm">Đảng Bộ Tỉnh Đồng Tháp</h1>
           <h2 className="text-[12px] font-black uppercase tracking-tight mt-1 text-yellow-400 drop-shadow-md">
-            {orgName || 'Đảng ủy xã Tân Dương'}
+            {formatDangUy(orgName || 'ĐẢNG UỶ XÃ TÂN DƯƠNG')}
           </h2>
         </div>
       </div>

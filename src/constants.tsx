@@ -33,7 +33,7 @@ export const PRIORITY_CONFIG: Record<Priority, { label: string; color: string }>
 
 export const ROLE_LABELS: Record<string, string> = {
   admin: 'Quản trị viên',
-  office: 'Văn phòng Đảng ủy',
+  office: 'Văn phòng Đảng uỷ',
   leader: 'Lãnh đạo',
   viewer: 'Cán bộ/Đảng viên'
 };
