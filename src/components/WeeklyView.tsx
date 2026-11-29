@@ -50,12 +50,20 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
   };
 
   const getSchedulesForDay = (day: Date) => {
-    return schedules.filter(s => isSameDay(parseISO(s.date), day) && s.status === 'approved')
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+    return schedules
+      .filter((s) => {
+        if (!s.date || s.status !== 'approved') return false;
+        try {
+          return isSameDay(parseISO(s.date), day);
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
   };
 
-  const nextWeek = () => setCurrentWeekStart(addDays(currentWeekStart, 7));
-  const prevWeek = () => setCurrentWeekStart(addDays(currentWeekStart, -7));
+  const nextWeek = () => setCurrentWeekStart((prev) => addDays(prev, 7));
+  const prevWeek = () => setCurrentWeekStart((prev) => addDays(prev, -7));
   const resetToCurrent = () => setCurrentWeekStart(startOfWeek(new Date(), { weekStartsOn: 1 }));
 
   const handleShareZalo = async () => {
@@ -73,6 +81,9 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
           content += `  + Chủ trì: ${s.host}\n`;
           if (s.participants) {
             content += `  + Thành phần: ${s.participants}\n`;
+          }
+          if (s.notes) {
+            content += `  + Ghi chú: ${s.notes}\n`;
           }
           content += `\n`;
         });
@@ -98,14 +109,39 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
           <span className="bg-yellow-100 text-yellow-800 text-[11px] font-bold px-2 py-1 rounded">TUẦN {format(currentWeekStart, 'ww')}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
            <div className="flex items-center bg-white border border-gray-200 rounded p-1 shadow-sm">
-             <button onClick={prevWeek} className="p-1.5 hover:bg-gray-50 rounded transition-colors cursor-pointer"><ChevronLeft className="w-4 h-4 text-gray-600" /></button>
-             <button onClick={resetToCurrent} className="px-3 py-1 text-xs font-bold text-gray-700 hover:text-[#da251d] cursor-pointer uppercase">Hiện tại</button>
-             <button onClick={nextWeek} className="p-1.5 hover:bg-gray-50 rounded transition-colors cursor-pointer"><ChevronRight className="w-4 h-4 text-gray-600" /></button>
+             <button
+               type="button"
+               onClick={prevWeek}
+               title="Xem tuần trước"
+               aria-label="Xem tuần trước"
+               className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-gray-50 rounded transition-colors cursor-pointer text-xs font-semibold text-gray-700 hover:text-[#da251d]"
+             >
+               <ChevronLeft className="w-4 h-4 text-gray-600" />
+               <span className="hidden sm:inline">Tuần trước</span>
+             </button>
+             <button
+               type="button"
+               onClick={resetToCurrent}
+               className="px-3 py-1.5 text-xs font-bold text-gray-700 hover:text-[#da251d] hover:bg-gray-50 rounded cursor-pointer uppercase border-x border-gray-100"
+             >
+               Hiện tại
+             </button>
+             <button
+               type="button"
+               onClick={nextWeek}
+               title="Xem tuần sau"
+               aria-label="Xem tuần sau"
+               className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-gray-50 rounded transition-colors cursor-pointer text-xs font-semibold text-gray-700 hover:text-[#da251d]"
+             >
+               <span className="hidden sm:inline">Tuần sau</span>
+               <ChevronRight className="w-4 h-4 text-gray-600" />
+             </button>
            </div>
            
            <button 
+             type="button"
              onClick={handleShareZalo}
              className={`flex items-center gap-2 px-4 py-2 border rounded text-xs font-bold shadow-sm transition-all cursor-pointer ${
                copied ? 'bg-green-50 text-green-700 border-green-200' : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
@@ -115,6 +151,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
            </button>
 
            <button 
+            type="button"
             onClick={handlePrint}
             disabled={isExportingPdf}
             className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-bold shadow-sm hover:bg-gray-200 transition-all cursor-pointer disabled:opacity-60"
@@ -128,7 +165,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden print:overflow-visible print:border-0 print:shadow-none print:rounded-none">
         <div className="p-6 print:p-2">
           {/* Header for print */}
-          <div className="hidden print:flex justify-between mb-6 border-b border-gray-200 pb-4 text-center">
+          <div className="hidden print:flex justify-between mb-4 border-b border-gray-200 pb-3 text-center">
              <div className="flex-1">
                 <p className="text-[10px] font-bold uppercase text-gray-600">Đảng Bộ Tỉnh Đồng Tháp</p>
                 <p className="text-[12px] font-bold uppercase text-[#da251d] leading-tight mt-1">{orgName || 'Đảng uỷ xã Tân Dương'}</p>
@@ -143,14 +180,15 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
           </div>
 
           <div className="overflow-x-auto print:overflow-visible">
-            <table className="w-full border-2 border-black border-collapse text-[13px] text-black min-w-[800px] print:min-w-0 print:w-full print:text-[11px]">
+            <table className="w-full border-2 border-black border-collapse text-[13px] text-black min-w-[960px] print:min-w-0 print:w-full print:text-[11px]">
               <thead className="text-black font-bold">
                 <tr>
-                  <th className="border-2 border-black p-2 w-[90px] text-center uppercase tracking-tight font-bold">Thứ, ngày, tháng</th>
+                  <th className="border-2 border-black p-2 w-[95px] text-center uppercase tracking-tight font-bold">Thứ, ngày, tháng</th>
                   <th className="border-2 border-black p-2 text-center uppercase tracking-tight font-bold">Nội dung</th>
-                  <th className="border-2 border-black p-2 w-[200px] text-center uppercase tracking-tight font-bold">Thời gian, địa điểm</th>
-                  <th className="border-2 border-black p-2 w-[200px] text-center uppercase tracking-tight font-bold">Thường trực Đảng uỷ</th>
-                  <th className="border-2 border-black p-2 w-[140px] text-center uppercase tracking-tight font-bold">Thành phần</th>
+                  <th className="border-2 border-black p-2 w-[180px] text-center uppercase tracking-tight font-bold">Thời gian, địa điểm</th>
+                  <th className="border-2 border-black p-2 w-[185px] text-center uppercase tracking-tight font-bold">Thường trực Đảng uỷ</th>
+                  <th className="border-2 border-black p-2 w-[160px] text-center uppercase tracking-tight font-bold">Thành phần</th>
+                  <th className="border-2 border-black p-2 w-[125px] text-center uppercase tracking-tight font-bold">Ghi chú</th>
                 </tr>
               </thead>
               <tbody>
@@ -163,11 +201,11 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                   if (daySchedules.length === 0) {
                     return (
                       <tr key={day.toISOString()} className={isTodayActive ? "bg-yellow-50/30" : ""}>
-                        <td className="border-2 border-black p-2 text-center align-middle font-bold leading-tight">
-                          <div className="capitalize text-red-600 print:text-[#da251d]">{dayName}</div>
+                        <td className="border-2 border-black p-2 text-center align-middle font-bold italic leading-tight">
+                          <div className="capitalize">{dayName}</div>
                           <div>{dateStr}</div>
                         </td>
-                        <td colSpan={4} className="border-2 border-black p-4 text-center text-gray-300 italic uppercase tracking-[0.2em] font-bold text-xs">
+                        <td colSpan={5} className="border-2 border-black p-4 text-center text-gray-400 italic uppercase tracking-[0.2em] font-bold text-xs">
                           --- Nghỉ ---
                         </td>
                       </tr>
@@ -179,9 +217,9 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       {index === 0 && (
                         <td 
                           rowSpan={daySchedules.length} 
-                          className="border-2 border-black p-2 text-center align-middle font-bold leading-tight w-[90px]"
+                          className="border-2 border-black p-2 text-center align-middle font-bold leading-tight w-[95px]"
                         >
-                          <div className="capitalize text-red-600 print:text-[#da251d]">{dayName}</div>
+                          <div className="capitalize text-red-600 print:text-black">{dayName}</div>
                           <div>{dateStr}</div>
                         </td>
                       )}
@@ -201,7 +239,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       </td>
                       <td className="border-2 border-black p-2 align-top text-left">
                         <div className="space-y-0.5">
-                          {s.host.split(/[,;\n]/).filter(h => h.trim()).map((part, i) => (
+                          {(s.host || '').split(/[,;\n]/).filter(h => h.trim()).map((part, i) => (
                             <div key={i} className="flex gap-1 items-start leading-tight">
                               <span className="shrink-0">-</span>
                               <span>{part.trim()}</span>
@@ -211,10 +249,22 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       </td>
                       <td className="border-2 border-black p-2 align-top text-left">
                         {s.participants ? (
-                          <div className="flex gap-1 items-start leading-tight text-[12px]">
-                            <span className="shrink-0">-</span>
-                            <span>{s.participants}</span>
+                          <div className="space-y-0.5">
+                            {s.participants.split(/\n/).filter(p => p.trim()).map((part, i) => {
+                              const cleaned = part.trim().replace(/^-\s*/, '');
+                              return (
+                                <div key={i} className="flex gap-1 items-start leading-tight text-[12px]">
+                                  <span className="shrink-0">-</span>
+                                  <span>{cleaned}</span>
+                                </div>
+                              );
+                            })}
                           </div>
+                        ) : null}
+                      </td>
+                      <td className="border-2 border-black p-2 align-top text-left">
+                        {s.notes ? (
+                          <div className="leading-tight text-[12px] whitespace-pre-line">{s.notes}</div>
                         ) : null}
                       </td>
                     </tr>
@@ -224,7 +274,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
             </table>
           </div>
           
-          <div className="mt-4 border-t border-gray-200 bg-gray-50 p-3 flex justify-end items-center text-[10px] text-gray-500 uppercase tracking-tight">
+          <div className="mt-4 border-t border-gray-200 bg-gray-50 p-3 flex justify-end items-center text-[10px] text-gray-500 uppercase tracking-tight print:hidden">
             <div className="font-medium opacity-70">
               Hệ thống quản lý lịch công tác | {format(new Date(), 'HH:mm dd/MM/yyyy')}
             </div>

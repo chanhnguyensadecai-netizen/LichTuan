@@ -23,6 +23,7 @@ interface MeasuredRow {
   timeLocLines: WrappedLine[];
   hostLines: WrappedLine[];
   partLines: WrappedLine[];
+  noteLines: WrappedLine[];
   height: number;
   isToday: boolean;
 }
@@ -34,25 +35,28 @@ interface DayBlock {
   rows: MeasuredRow[];
 }
 
-const LOGICAL_WIDTH = 800;
-const LOGICAL_HEIGHT = 1166; // 190mm x 277mm A4 printable ratio
+// A4 Landscape: 297mm x 210mm, with 10mm margins => 277mm x 190mm printable area
+const LOGICAL_WIDTH = 1108;
+const LOGICAL_HEIGHT = 760;
 const SCALE = 2;
 
-const COL_WIDTHS = [92, 240, 168, 168, 132]; // Total = 800
+// 6 columns: THỨ NGÀY THÁNG | NỘI DUNG | THỜI GIAN ĐỊA ĐIỂM | THƯỜNG TRỰC ĐẢNG UỶ | THÀNH PHẦN | GHI CHÚ
+const COL_WIDTHS = [105, 315, 185, 195, 178, 130]; // Total = 1108
 const COL_HEADERS = [
   'THỨ, NGÀY, THÁNG',
   'NỘI DUNG',
   'THỜI GIAN, ĐỊA ĐIỂM',
   'THƯỜNG TRỰC ĐẢNG UỶ',
   'THÀNH PHẦN',
+  'GHI CHÚ',
 ];
 
 const FONT_FAMILY = '"Inter", "Segoe UI", Roboto, Arial, sans-serif';
 const CELL_PAD_X = 8;
 const CELL_PAD_Y = 7;
 const LINE_HEIGHT = 16;
-const EMPTY_ROW_HEIGHT = 44;
-const FOOTER_BAR_HEIGHT = 32;
+const EMPTY_ROW_HEIGHT = 38;
+const PAGE_TOP_META_HEIGHT = 24;
 const PAGE_BOTTOM_RESERVE = 24;
 
 function capitalizeFirst(str: string): string {
@@ -123,7 +127,6 @@ function wrapSegments(
           appendRun(token, color);
           currentWidth = tokenWidth;
         } else {
-          // Very long unbroken token: wrap character by character
           for (const ch of token) {
             const chWidth = ctx.measureText(ch).width;
             if (currentWidth + chWidth > maxWidth && currentLine.length > 0) {
@@ -155,7 +158,8 @@ function wrapBulletLines(
   for (const item of items) {
     const trimmed = item.trim();
     if (!trimmed) continue;
-    const wrapped = wrapSegments(ctx, [{ text: `- ${trimmed}` }], maxWidth, font, defaultColor);
+    const textWithBullet = trimmed.startsWith('-') ? trimmed : `- ${trimmed}`;
+    const wrapped = wrapSegments(ctx, [{ text: textWithBullet }], maxWidth, font, defaultColor);
     allLines.push(...wrapped);
   }
   return allLines;
@@ -203,55 +207,47 @@ function drawPageHeader(
   orgName: string,
   weekDays: Date[]
 ): number {
-  let y = 8;
+  let y = PAGE_TOP_META_HEIGHT;
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
 
-  ctx.fillStyle = '#4b5563';
-  ctx.font = `700 10px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#374151';
+  ctx.font = `700 11px ${FONT_FAMILY}`;
   ctx.fillText('ĐẢNG BỘ TỈNH ĐỒNG THÁP', LOGICAL_WIDTH / 2, y);
-  y += 15;
+  y += 16;
 
   ctx.fillStyle = '#da251d';
-  ctx.font = `700 12px ${FONT_FAMILY}`;
+  ctx.font = `700 13px ${FONT_FAMILY}`;
   ctx.fillText(orgName.toUpperCase(), LOGICAL_WIDTH / 2, y);
-  y += 22;
+  y += 20;
 
-  ctx.strokeStyle = '#e5e7eb';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, y);
-  ctx.lineTo(LOGICAL_WIDTH, y);
-  ctx.stroke();
-  y += 18;
-
-  ctx.fillStyle = '#1f2937';
-  ctx.font = `700 20px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#111827';
+  ctx.font = `800 20px ${FONT_FAMILY}`;
   ctx.fillText('LỊCH CÔNG TÁC TUẦN', LOGICAL_WIDTH / 2, y);
   y += 26;
 
-  ctx.fillStyle = '#6b7280';
-  ctx.font = `600 11px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#4b5563';
+  ctx.font = `500 11.5px ${FONT_FAMILY}`;
   const rangeText = `(TỪ NGÀY ${format(weekDays[0], 'dd/MM/yyyy')} ĐẾN NGÀY ${format(
     weekDays[6],
     'dd/MM/yyyy'
   )})`;
   ctx.fillText(rangeText, LOGICAL_WIDTH / 2, y);
-  y += 26;
+  y += 20;
 
   return y;
 }
 
 function drawTableHeader(ctx: CanvasRenderingContext2D, startY: number): number {
-  const headerFont = `700 11px ${FONT_FAMILY}`;
+  const headerFont = `700 11.5px ${FONT_FAMILY}`;
   ctx.font = headerFont;
 
   const wrappedHeaders = COL_HEADERS.map((title, colIdx) =>
     wrapSegments(ctx, [{ text: title }], COL_WIDTHS[colIdx] - CELL_PAD_X * 2, headerFont, '#000000')
   );
   const maxLines = Math.max(...wrappedHeaders.map((h) => h.length), 1);
-  const headerHeight = Math.max(36, maxLines * 14 + CELL_PAD_Y * 2);
+  const headerHeight = Math.max(38, maxLines * 15 + CELL_PAD_Y * 2);
 
   let x = 0;
   for (let i = 0; i < COL_WIDTHS.length; i++) {
@@ -263,7 +259,7 @@ function drawTableHeader(ctx: CanvasRenderingContext2D, startY: number): number 
     ctx.strokeRect(x, startY, w, headerHeight);
 
     const lines = wrappedHeaders[i];
-    const totalTextH = lines.length * 14;
+    const totalTextH = lines.length * 15;
     let textY = startY + (headerHeight - totalTextH) / 2;
 
     ctx.fillStyle = '#000000';
@@ -273,7 +269,7 @@ function drawTableHeader(ctx: CanvasRenderingContext2D, startY: number): number 
     for (const line of lines) {
       const lineStr = line.map((r) => r.text).join('');
       ctx.fillText(lineStr, x + w / 2, textY);
-      textY += 14;
+      textY += 15;
     }
 
     x += w;
@@ -290,7 +286,8 @@ function drawDayCell(
   height: number,
   dayName: string,
   dateStr: string,
-  isToday: boolean
+  isToday: boolean,
+  isEmptyDay = false
 ) {
   if (isToday) {
     ctx.fillStyle = '#fefce8';
@@ -302,16 +299,16 @@ function drawDayCell(
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const blockH = 32;
+  const blockH = 30;
   const textY = y + Math.max(4, (height - blockH) / 2);
 
-  ctx.fillStyle = '#da251d';
-  ctx.font = `700 12px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#000000';
+  ctx.font = isEmptyDay ? `italic 700 12px ${FONT_FAMILY}` : `700 12px ${FONT_FAMILY}`;
   ctx.fillText(capitalizeFirst(dayName), x + width / 2, textY);
 
   ctx.fillStyle = '#000000';
-  ctx.font = `700 12px ${FONT_FAMILY}`;
-  ctx.fillText(dateStr, x + width / 2, textY + 17);
+  ctx.font = isEmptyDay ? `italic 700 12px ${FONT_FAMILY}` : `700 12px ${FONT_FAMILY}`;
+  ctx.fillText(dateStr, x + width / 2, textY + 16);
 }
 
 export async function exportWeeklyScheduleToPdf({
@@ -330,13 +327,19 @@ export async function exportWeeklyScheduleToPdf({
   }
 
   const bodyFont = `500 12px ${FONT_FAMILY}`;
-  const smallFont = `400 11.5px ${FONT_FAMILY}`;
   const today = startOfToday();
 
   const dayBlocks: DayBlock[] = weekDays.map((day) => {
     const daySchedules = schedules
-      .filter((s) => isSameDay(parseISO(s.date), day) && s.status === 'approved')
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+      .filter((s) => {
+        if (!s.date || s.status !== 'approved') return false;
+        try {
+          return isSameDay(parseISO(s.date), day);
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
 
     const dayName = format(day, 'EEEE', { locale: vi });
     const dateStr = format(day, 'd.M.yyyy');
@@ -352,7 +355,8 @@ export async function exportWeeklyScheduleToPdf({
         '#000000'
       );
 
-      const timeLocText = `${s.startTime.replace(':', 'h')}, ${s.location || ''}`;
+      const timeStr = (s.startTime || '').replace(':', 'h');
+      const timeLocText = s.location ? `${timeStr}, ${s.location}` : timeStr;
       const timeLocLines = wrapBulletLines(
         measureCtx,
         [timeLocText],
@@ -373,12 +377,28 @@ export async function exportWeeklyScheduleToPdf({
         '#000000'
       );
 
-      const partLines = s.participants?.trim()
-        ? wrapBulletLines(
+      const partItems = (s.participants || '')
+        .split(/\n/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const partLines =
+        partItems.length > 0
+          ? wrapBulletLines(
+              measureCtx,
+              partItems,
+              COL_WIDTHS[4] - CELL_PAD_X * 2,
+              bodyFont,
+              '#000000'
+            )
+          : [];
+
+      const noteText = (s.notes || '').trim();
+      const noteLines = noteText
+        ? wrapSegments(
             measureCtx,
-            [s.participants.trim()],
-            COL_WIDTHS[4] - CELL_PAD_X * 2,
-            smallFont,
+            [{ text: noteText }],
+            COL_WIDTHS[5] - CELL_PAD_X * 2,
+            bodyFont,
             '#000000'
           )
         : [];
@@ -388,9 +408,10 @@ export async function exportWeeklyScheduleToPdf({
         timeLocLines.length,
         hostLines.length,
         partLines.length,
+        noteLines.length,
         1
       );
-      const rowHeight = Math.max(38, maxLineCount * LINE_HEIGHT + CELL_PAD_Y * 2);
+      const rowHeight = Math.max(32, maxLineCount * LINE_HEIGHT + CELL_PAD_Y * 2);
 
       return {
         schedule: s,
@@ -398,6 +419,7 @@ export async function exportWeeklyScheduleToPdf({
         timeLocLines,
         hostLines,
         partLines,
+        noteLines,
         height: rowHeight,
         isToday,
       };
@@ -420,7 +442,7 @@ export async function exportWeeklyScheduleToPdf({
   const startNewPage = () => {
     currentPage = createCanvasPage();
     pages.push(currentPage);
-    cursorY = 12;
+    cursorY = PAGE_TOP_META_HEIGHT;
     cursorY = drawTableHeader(currentPage.ctx, cursorY);
   };
 
@@ -438,7 +460,8 @@ export async function exportWeeklyScheduleToPdf({
         EMPTY_ROW_HEIGHT,
         block.dayName,
         block.dateStr,
-        block.isToday
+        block.isToday,
+        true
       );
 
       const mergedX = COL_WIDTHS[0];
@@ -451,8 +474,8 @@ export async function exportWeeklyScheduleToPdf({
       ctx.lineWidth = 1.5;
       ctx.strokeRect(mergedX, cursorY, mergedW, EMPTY_ROW_HEIGHT);
 
-      ctx.fillStyle = '#d1d5db';
-      ctx.font = `italic 700 11px ${FONT_FAMILY}`;
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = `italic 700 11.5px ${FONT_FAMILY}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('--- NGHỈ ---', mergedX + mergedW / 2, cursorY + EMPTY_ROW_HEIGHT / 2);
@@ -477,7 +500,6 @@ export async function exportWeeklyScheduleToPdf({
         }
       }
 
-      // If not even 1 row fits on current page, start a new page first
       if (chunkRows.length === 0) {
         startNewPage();
         const forcedRow = block.rows[rowIdx];
@@ -503,9 +525,15 @@ export async function exportWeeklyScheduleToPdf({
       let rowY = chunkStartY;
       for (const r of chunkRows) {
         let colX = COL_WIDTHS[0];
-        const cellLines = [r.titleLines, r.timeLocLines, r.hostLines, r.partLines];
+        const cellLines = [
+          r.titleLines,
+          r.timeLocLines,
+          r.hostLines,
+          r.partLines,
+          r.noteLines,
+        ];
 
-        for (let c = 0; c < 4; c++) {
+        for (let c = 0; c < 5; c++) {
           const w = COL_WIDTHS[c + 1];
           if (r.isToday) {
             ctx.fillStyle = '#fefce8';
@@ -515,14 +543,13 @@ export async function exportWeeklyScheduleToPdf({
           ctx.lineWidth = 1.5;
           ctx.strokeRect(colX, rowY, w, r.height);
 
-          const fontToUse = c === 3 ? smallFont : bodyFont;
           if (cellLines[c].length > 0) {
             drawWrappedLines(
               ctx,
               cellLines[c],
               colX + CELL_PAD_X,
               rowY + CELL_PAD_Y,
-              fontToUse,
+              bodyFont,
               LINE_HEIGHT
             );
           }
@@ -537,47 +564,26 @@ export async function exportWeeklyScheduleToPdf({
     }
   }
 
-  // Draw bottom info bar after table
-  if (cursorY + FOOTER_BAR_HEIGHT + 8 > LOGICAL_HEIGHT - 16) {
-    currentPage = createCanvasPage();
-    pages.push(currentPage);
-    cursorY = 16;
-  } else {
-    cursorY += 12;
-  }
-
-  const lastCtx = currentPage.ctx;
-  lastCtx.fillStyle = '#f9fafb';
-  lastCtx.fillRect(0, cursorY, LOGICAL_WIDTH, FOOTER_BAR_HEIGHT);
-  lastCtx.strokeStyle = '#e5e7eb';
-  lastCtx.lineWidth = 1;
-  lastCtx.beginPath();
-  lastCtx.moveTo(0, cursorY);
-  lastCtx.lineTo(LOGICAL_WIDTH, cursorY);
-  lastCtx.stroke();
-
-  lastCtx.fillStyle = '#6b7280';
-  lastCtx.font = `500 10px ${FONT_FAMILY}`;
-  lastCtx.textAlign = 'right';
-  lastCtx.textBaseline = 'middle';
-  lastCtx.fillText(
-    `HỆ THỐNG QUẢN LÝ LỊCH CÔNG TÁC | ${format(new Date(), 'HH:mm dd/MM/yyyy')}`,
-    LOGICAL_WIDTH - 12,
-    cursorY + FOOTER_BAR_HEIGHT / 2
-  );
-
-  // Add page numbers if multi-page
   const totalPages = pages.length;
+  const generatedStamp = format(new Date(), 'HH:mm dd/MM/yy');
   pages.forEach((p, idx) => {
-    p.ctx.fillStyle = '#9ca3af';
+    p.ctx.fillStyle = '#6b7280';
     p.ctx.font = `500 9.5px ${FONT_FAMILY}`;
-    p.ctx.textAlign = 'right';
+    p.ctx.textBaseline = 'top';
+
+    p.ctx.textAlign = 'left';
+    p.ctx.fillText(generatedStamp, 0, 2);
+
+    p.ctx.textAlign = 'center';
+    p.ctx.fillText('Lịch Công Tác Tuần', LOGICAL_WIDTH / 2, 2);
+
     p.ctx.textBaseline = 'bottom';
-    p.ctx.fillText(`Trang ${idx + 1}/${totalPages}`, LOGICAL_WIDTH - 4, LOGICAL_HEIGHT - 2);
+    p.ctx.textAlign = 'right';
+    p.ctx.fillText(`${idx + 1}/${totalPages}`, LOGICAL_WIDTH, LOGICAL_HEIGHT - 2);
   });
 
   const pdf = new jsPDF({
-    orientation: 'portrait',
+    orientation: 'landscape',
     unit: 'mm',
     format: 'a4',
     compress: true,
@@ -586,7 +592,7 @@ export async function exportWeeklyScheduleToPdf({
   pages.forEach((p, idx) => {
     if (idx > 0) pdf.addPage();
     const imgData = p.canvas.toDataURL('image/png');
-    pdf.addImage(imgData, 'PNG', 10, 10, 190, 277);
+    pdf.addImage(imgData, 'PNG', 10, 10, 277, 190);
   });
 
   const weekNum = format(weekDays[0], 'ww');
