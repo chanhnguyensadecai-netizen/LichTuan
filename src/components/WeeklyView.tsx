@@ -11,9 +11,10 @@ import {
   endOfWeek
 } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { Printer, Download, ChevronLeft, ChevronRight, Clock, MapPin, Users, Share2 } from 'lucide-react';
+import { Printer, Download, ChevronLeft, ChevronRight, Clock, MapPin, Users, Share2, Loader2 } from 'lucide-react';
 import { TYPE_CONFIG } from '../constants';
 import { ColoredText, stripColorTags } from '../lib/textColor';
+import { exportWeeklyScheduleToPdf } from '../lib/pdf';
 
 interface WeeklyViewProps {
   schedules: Schedule[];
@@ -23,12 +24,30 @@ interface WeeklyViewProps {
 export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
   const [currentWeekStart, setCurrentWeekStart] = React.useState(startOfWeek(new Date(), { weekStartsOn: 1 }));
   const [copied, setCopied] = React.useState(false);
-
-  const handlePrint = () => {
-    window.print();
-  };
+  const [isExportingPdf, setIsExportingPdf] = React.useState(false);
 
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
+
+  const handlePrint = async () => {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      await exportWeeklyScheduleToPdf({
+        weekDays,
+        schedules,
+        orgName,
+      });
+    } catch (err) {
+      console.error('Export PDF error:', err);
+      try {
+        window.print();
+      } catch {
+        // Fallback failed in restricted context
+      }
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   const getSchedulesForDay = (day: Date) => {
     return schedules.filter(s => isSameDay(parseISO(s.date), day) && s.status === 'approved')
@@ -97,14 +116,16 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
 
            <button 
             onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-bold shadow-sm hover:bg-gray-200 transition-all cursor-pointer"
+            disabled={isExportingPdf}
+            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 border border-gray-300 rounded text-xs font-bold shadow-sm hover:bg-gray-200 transition-all cursor-pointer disabled:opacity-60"
            >
-             <Printer className="w-4 h-4" /> Xuất PDF
+             {isExportingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+             {isExportingPdf ? 'Đang xuất PDF...' : 'Xuất PDF'}
            </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden print:overflow-visible print:border-0 print:shadow-none print:rounded-none">
         <div className="p-6 print:p-2">
           {/* Header for print */}
           <div className="hidden print:flex justify-between mb-6 border-b border-gray-200 pb-4 text-center">
@@ -121,8 +142,8 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
              </p>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-2 border-black border-collapse text-[13px] text-black min-w-[800px]">
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="w-full border-2 border-black border-collapse text-[13px] text-black min-w-[800px] print:min-w-0 print:w-full print:text-[11px]">
               <thead className="text-black font-bold">
                 <tr>
                   <th className="border-2 border-black p-2 w-[90px] text-center uppercase tracking-tight font-bold">Thứ, ngày, tháng</th>

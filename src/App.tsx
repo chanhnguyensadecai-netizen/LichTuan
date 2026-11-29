@@ -197,7 +197,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-100 overflow-hidden font-sans relative">
+    <div className="flex h-screen bg-slate-100 overflow-hidden font-sans relative print:block print:h-auto print:min-h-0 print:overflow-visible print:bg-white">
       {isInAppBrowser && (
         <div className="fixed inset-0 z-[100] bg-[#da251d] text-white p-8 flex flex-col items-center justify-center text-center">
           <Flag className="w-16 h-16 mb-6 text-yellow-400" />
@@ -243,14 +243,14 @@ export default function App() {
         />
       )}
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden transition-all duration-300 lg:ml-52 print:ml-0">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden transition-all duration-300 lg:ml-52 print:ml-0 print:block print:h-auto print:overflow-visible">
         <Header 
           profile={activeProfile} 
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} 
           setCurrentTab={setCurrentTab}
         />
         
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 print:h-auto print:overflow-visible print:p-0">
           <Dashboard 
             currentTab={currentTab} 
             profile={activeProfile} 
