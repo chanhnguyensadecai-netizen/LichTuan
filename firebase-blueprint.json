@@ -18,7 +18,7 @@
       "description": "Information about a meeting or task",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
+        "title": { "type": "string", "maxLength": 5000 },
         "description": { "type": "string" },
         "date": { "type": "string", "format": "date" },
         "startTime": { "type": "string" },

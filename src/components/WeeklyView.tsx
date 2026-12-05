@@ -13,7 +13,7 @@ import {
 import { vi } from 'date-fns/locale';
 import { Printer, Download, ChevronLeft, ChevronRight, Clock, MapPin, Users, Share2, Loader2 } from 'lucide-react';
 import { TYPE_CONFIG } from '../constants';
-import { ColoredText, stripColorTags } from '../lib/textColor';
+import { ColoredText, breakTextAfterSemicolon, stripColorTags } from '../lib/textColor';
 import { exportWeeklyScheduleToPdf } from '../lib/pdf';
 import ScheduleAttachments from './ScheduleAttachments';
 
@@ -228,7 +228,9 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                         <div className="flex gap-1">
                           <span className="shrink-0">-</span>
                           <div className="min-w-0 flex-1">
-                            <span className="font-medium leading-tight"><ColoredText text={s.title} /></span>
+                            <span className="font-medium leading-tight whitespace-pre-line">
+                              <ColoredText text={s.title} breakAfterSemicolon />
+                            </span>
                             <ScheduleAttachments scheduleId={s.id} attachments={s.attachments} compact />
                           </div>
                         </div>
@@ -236,8 +238,8 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       <td className="border-2 border-black p-2 align-top text-left">
                         <div className="flex gap-1">
                           <span className="shrink-0">-</span>
-                          <div className="leading-tight">
-                            {s.startTime.replace(':', 'h')}, {s.location}
+                          <div className="leading-tight whitespace-pre-line">
+                            {s.startTime.replace(':', 'h')}, {breakTextAfterSemicolon(s.location || '')}
                           </div>
                         </div>
                       </td>
@@ -254,7 +256,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       <td className="border-2 border-black p-2 align-top text-left">
                         {s.participants ? (
                           <div className="space-y-0.5">
-                            {s.participants.split(/\n/).filter(p => p.trim()).map((part, i) => {
+                            {s.participants.split(/[;\n]/).filter(p => p.trim()).map((part, i) => {
                               const cleaned = part.trim().replace(/^-\s*/, '');
                               return (
                                 <div key={i} className="flex gap-1 items-start leading-tight text-[12px]">
@@ -268,7 +270,7 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       </td>
                       <td className="border-2 border-black p-2 align-top text-left">
                         {s.notes ? (
-                          <div className="leading-tight text-[12px] whitespace-pre-line">{s.notes}</div>
+                          <div className="leading-tight text-[12px] whitespace-pre-line">{breakTextAfterSemicolon(s.notes)}</div>
                         ) : null}
                       </td>
                     </tr>

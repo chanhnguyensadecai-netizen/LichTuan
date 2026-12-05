@@ -57,7 +57,10 @@ export default function Dashboard({ currentTab, profile, setCurrentTab, settings
             role={profile.role} 
             onEdit={handleEdit} 
             onDuplicate={handleDuplicate}
-            onAddNew={() => setCurrentTab('add-schedule')}
+            onAddNew={() => {
+              setEditingSchedule(null);
+              setCurrentTab('add-schedule');
+            }}
           />
         );
       case 'add-schedule':

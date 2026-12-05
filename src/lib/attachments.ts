@@ -4,7 +4,7 @@ import { ScheduleAttachment } from '../types';
 
 export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024; // 2 MB per file
 export const MAX_ATTACHMENTS_PER_SCHEDULE = 5;
-const CHUNK_SIZE_CHARS = 650_000;
+const CHUNK_SIZE_CHARS = 720_000;
 
 const EXTENSION_MIME_MAP: Record<string, string> = {
   pdf: 'application/pdf',
@@ -93,7 +93,7 @@ export async function uploadScheduleAttachment(
 
   const attachmentId = `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const mimeType = resolveAttachmentMimeType(file).slice(0, 150);
-  const safeName = file.name.slice(0, 255);
+  const safeName = (file.name || 'tep_dinh_kem').slice(0, 255);
   const nowIso = new Date().toISOString();
 
   await setDoc(doc(db, 'schedules', scheduleId, 'attachments', attachmentId), {

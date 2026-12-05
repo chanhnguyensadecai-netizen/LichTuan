@@ -255,6 +255,16 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
     setPendingFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const sanitizeAttachmentsList = (items: ScheduleAttachment[], fallbackTime: string): ScheduleAttachment[] =>
+    items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      mimeType: item.mimeType || 'application/octet-stream',
+      size: item.size,
+      chunkCount: item.chunkCount || 1,
+      uploadedAt: item.uploadedAt || fallbackTime,
+    }));
+
   const handleAiImport = async (autoSave = false) => {
     if (!aiText.trim()) return;
     setIsAiParsing(true);
@@ -281,13 +291,14 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
         if (autoSave) {
           setLoading(true);
           try {
+            const nowIso = new Date().toISOString();
             const finalStatus = (['admin', 'office', 'leader'].includes(profile.role)) ? 'approved' : 'pending';
             const docRef = await addDoc(collection(db, 'schedules'), {
               ...newFormData,
               status: finalStatus,
               createdBy: auth.currentUser?.uid,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
+              createdAt: nowIso,
+              updatedAt: nowIso,
             });
             if (pendingFiles.length > 0) {
               const uploaded: ScheduleAttachment[] = [];
@@ -295,14 +306,23 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
                 uploaded.push(await uploadScheduleAttachment(docRef.id, file));
               }
               await updateDoc(docRef, {
-                attachments: uploaded,
+                attachments: sanitizeAttachmentsList(uploaded, nowIso),
                 updatedAt: new Date().toISOString(),
               });
             }
             onSuccess();
           } catch (err: any) {
             console.error("Quick add error:", err);
-            handleFirestoreError(err, OperationType.CREATE, 'schedules');
+            setError(
+              err?.code === 'permission-denied'
+                ? 'Không có quyền thêm lịch công tác hoặc tệp đính kèm. Vui lòng kiểm tra lại quyền tài khoản.'
+                : 'Lỗi lưu lịch: ' + (err?.message || 'Vui lòng thử lại.')
+            );
+            try {
+              handleFirestoreError(err, OperationType.CREATE, 'schedules');
+            } catch {
+              // Error already surfaced to UI
+            }
           } finally {
             setLoading(false);
           }
@@ -344,6 +364,7 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
     setAttachmentError('');
 
     try {
@@ -355,16 +376,22 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
           uploadedNew.push(await uploadScheduleAttachment(initialData.id, file));
         }
 
-        for (const removed of removedAttachments) {
-          await deleteScheduleAttachment(initialData.id, removed);
-        }
+        const nextAttachments = sanitizeAttachmentsList(
+          [...existingAttachments, ...uploadedNew],
+          nowIso
+        );
 
-        const nextAttachments = [...existingAttachments, ...uploadedNew];
         await updateDoc(doc(db, 'schedules', initialData.id), {
           ...formData,
           attachments: nextAttachments,
+          ...(initialData.createdBy ? {} : auth.currentUser?.uid ? { createdBy: auth.currentUser.uid } : {}),
+          ...(initialData.createdAt ? {} : { createdAt: nowIso }),
           updatedAt: nowIso,
         });
+
+        for (const removed of removedAttachments) {
+          await deleteScheduleAttachment(initialData.id, removed);
+        }
       } else {
         const finalStatus = ['admin', 'office', 'leader'].includes(profile.role) ? 'approved' : 'pending';
         const docRef = await addDoc(collection(db, 'schedules'), {
@@ -381,17 +408,31 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
             uploaded.push(await uploadScheduleAttachment(docRef.id, file));
           }
           await updateDoc(docRef, {
-            attachments: uploaded,
+            attachments: sanitizeAttachmentsList(uploaded, nowIso),
             updatedAt: new Date().toISOString(),
           });
         }
       }
       onSuccess();
     } catch (err: any) {
-      if (err?.message?.includes('tệp') || err?.message?.includes('2 MB')) {
+      if (
+        err?.message?.includes('tệp') ||
+        err?.message?.includes('2 MB') ||
+        err?.message?.includes('đăng nhập')
+      ) {
         setAttachmentError(err.message);
+        setError(err.message);
       } else {
-        handleFirestoreError(err, initialData?.id ? OperationType.UPDATE : OperationType.CREATE, 'schedules');
+        setError(
+          err?.code === 'permission-denied'
+            ? 'Không có quyền cập nhật hoặc đính kèm tệp cho lịch này. Vui lòng đăng nhập lại hoặc liên hệ quản trị viên.'
+            : 'Không thể lưu lịch công tác: ' + (err?.message || 'Lỗi không xác định.')
+        );
+        try {
+          handleFirestoreError(err, initialData?.id ? OperationType.UPDATE : OperationType.CREATE, 'schedules');
+        } catch {
+          // Error already surfaced to UI
+        }
       }
     } finally {
       setLoading(false);
@@ -731,7 +772,14 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
             </div>
           </div>
 
-          <div className="mt-10 flex items-center justify-end gap-3 pt-6 border-t border-slate-100">
+          {error && (
+            <div className="mt-6 p-3.5 bg-red-50 text-red-700 text-xs rounded-2xl flex items-center gap-2 border border-red-200 font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="mt-8 flex items-center justify-end gap-3 pt-6 border-t border-slate-100">
              <button
               type="button"
               onClick={onCancel}

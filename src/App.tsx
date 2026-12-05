@@ -72,12 +72,32 @@ export default function App() {
 
           if (docSnap.exists()) {
             const data = docSnap.data();
-            // Force admin for the main user email
-            const isOwner = firebaseUser.email?.toLowerCase() === 'chanhnguyensadecai@gmail.com';
+            const normalizedEmail = firebaseUser.email?.toLowerCase().trim() || '';
+            const isOwner = normalizedEmail === 'chanhnguyensadecai@gmail.com';
             if (isOwner && data.role !== 'admin') {
               const updatedProfile = { ...data, role: 'admin', position: 'Quản trị viên hệ thống' };
               await setDoc(docRef, updatedProfile, { merge: true });
               userProfile = { id: firebaseUser.uid, ...updatedProfile } as UserProfile;
+            } else if (data.role === 'viewer' && normalizedEmail) {
+              const qPreAuth = query(collection(db, 'users'), where('email', '==', normalizedEmail));
+              const preAuthSnap = await getDocs(qPreAuth);
+              const preAuthDoc = preAuthSnap.docs.find((d) => d.id !== firebaseUser.uid && d.data()?.role && d.data().role !== 'viewer');
+              if (preAuthDoc) {
+                const preAuthData = preAuthDoc.data();
+                const upgradedProfile = {
+                  ...data,
+                  ...preAuthData,
+                  id: firebaseUser.uid,
+                  email: normalizedEmail,
+                  fullName: firebaseUser.displayName || preAuthData.fullName || data.fullName || 'Thành viên',
+                  role: preAuthData.role,
+                  lastLogin: new Date().toISOString(),
+                };
+                await setDoc(docRef, upgradedProfile, { merge: true });
+                userProfile = upgradedProfile as unknown as UserProfile;
+              } else {
+                userProfile = { id: firebaseUser.uid, ...data } as UserProfile;
+              }
             } else {
               userProfile = { id: firebaseUser.uid, ...data } as UserProfile;
             }

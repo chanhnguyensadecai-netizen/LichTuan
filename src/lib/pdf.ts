@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import { format, isSameDay, parseISO, startOfToday } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { Schedule } from '../types';
-import { ColoredSegment, parseColorSegments } from './textColor';
+import { ColoredSegment, breakSegmentsAfterSemicolon, breakTextAfterSemicolon, parseColorSegments } from './textColor';
 
 interface ExportWeeklyPdfOptions {
   weekDays: Date[];
@@ -346,7 +346,10 @@ export async function exportWeeklyScheduleToPdf({
     const isToday = isSameDay(day, today);
 
     const rows: MeasuredRow[] = daySchedules.map((s) => {
-      const titleSegments: ColoredSegment[] = [{ text: '- ' }, ...parseColorSegments(s.title)];
+      const titleSegments: ColoredSegment[] = [
+        { text: '- ' },
+        ...breakSegmentsAfterSemicolon(parseColorSegments(s.title)),
+      ];
       const titleLines = wrapSegments(
         measureCtx,
         titleSegments,
@@ -356,7 +359,8 @@ export async function exportWeeklyScheduleToPdf({
       );
 
       const timeStr = (s.startTime || '').replace(':', 'h');
-      const timeLocText = s.location ? `${timeStr}, ${s.location}` : timeStr;
+      const formattedLocation = breakTextAfterSemicolon(s.location || '');
+      const timeLocText = formattedLocation ? `${timeStr}, ${formattedLocation}` : timeStr;
       const timeLocLines = wrapBulletLines(
         measureCtx,
         [timeLocText],
@@ -378,8 +382,8 @@ export async function exportWeeklyScheduleToPdf({
       );
 
       const partItems = (s.participants || '')
-        .split(/\n/)
-        .map((p) => p.trim())
+        .split(/[;\n]/)
+        .map((p) => p.trim().replace(/^-\s*/, ''))
         .filter(Boolean);
       const partLines =
         partItems.length > 0
@@ -392,7 +396,7 @@ export async function exportWeeklyScheduleToPdf({
             )
           : [];
 
-      const noteText = (s.notes || '').trim();
+      const noteText = breakTextAfterSemicolon((s.notes || '').trim());
       const noteLines = noteText
         ? wrapSegments(
             measureCtx,

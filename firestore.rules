@@ -40,16 +40,22 @@ service cloud.firestore {
     }
 
     function isValidSchedule(data) {
-      return data.title is string && data.title.size() <= 1000
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 5000
           && data.date is string && data.date.size() <= 20
           && data.startTime is string && data.startTime.size() <= 10
           && data.type in ['meeting', 'fieldwork', 'event', 'other']
           && data.priority in ['low', 'medium', 'high']
           && data.status in ['pending', 'approved', 'rejected']
-          && data.createdBy is string
-          && data.createdAt is string
-          && data.updatedAt is string
-          && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 5));
+          && (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 5000))
+          && (!('endTime' in data) || data.endTime == null || (data.endTime is string && data.endTime.size() <= 10))
+          && (!('location' in data) || data.location == null || (data.location is string && data.location.size() <= 500))
+          && (!('host' in data) || data.host == null || (data.host is string && data.host.size() <= 500))
+          && (!('participants' in data) || data.participants == null || (data.participants is string && data.participants.size() <= 2000))
+          && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 2000))
+          && (!('createdBy' in data) || data.createdBy == null || (data.createdBy is string && data.createdBy.size() <= 128))
+          && (!('createdAt' in data) || data.createdAt == null || (data.createdAt is string && data.createdAt.size() <= 40))
+          && (!('updatedAt' in data) || data.updatedAt == null || (data.updatedAt is string && data.updatedAt.size() <= 40))
+          && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 5 && (data.attachments.size() == 0 || data.attachments[0] is map)));
     }
 
     function isValidAttachment(data) {
@@ -88,9 +94,8 @@ service cloud.firestore {
                     && incoming().createdBy == request.auth.uid;
       allow update: if hasRole(['admin', 'office', 'leader']) 
                     && isValidId(scheduleId) 
-                    && isValidSchedule(incoming())
-                    && (incoming().status != 'approved' || hasRole(['admin', 'office']));
-      allow delete: if hasRole(['admin', 'office', 'leader']);
+                    && isValidSchedule(incoming());
+      allow delete: if hasRole(['admin', 'office', 'leader']) && isValidId(scheduleId);
 
       match /attachments/{attachmentId} {
         allow read: if true;

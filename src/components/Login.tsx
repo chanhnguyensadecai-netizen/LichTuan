@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { auth, db } from '../lib/firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { doc, setDoc, getDocs, collection, query, limit, getDoc } from 'firebase/firestore';
+import { doc, setDoc, getDocs, collection, query, limit, getDoc, where } from 'firebase/firestore';
 import { Loader2, Mail, Lock, Flag, LogIn, AlertCircle, Info } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -64,18 +64,25 @@ export default function Login() {
       } else {
         const userCredential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
         
-        // NOW signed in, can read users collection
-        const usersRef = collection(db, 'users');
-        const userSnapshot = await getDocs(query(usersRef, limit(1)));
-        const isFirstUser = userSnapshot.empty;
-        
-        await setDoc(doc(db, 'users', userCredential.user.uid), {
-          email: normalizedEmail,
-          fullName,
-          role: isFirstUser ? 'admin' : 'viewer',
-          position: isFirstUser ? 'Quản trị viên hệ thống' : 'Cán bộ',
-          createdAt: new Date().toISOString()
-        });
+        // Check if this email was pre-authorized (leader/office/admin) before falling back to viewer
+        const preAuthSnap = await getDocs(query(collection(db, 'users'), where('email', '==', normalizedEmail)));
+        const preAuthDoc = preAuthSnap.docs.find((d) => d.id !== userCredential.user.uid && d.data()?.role);
+        const existingDoc = await getDoc(doc(db, 'users', userCredential.user.uid));
+
+        if (!existingDoc.exists()) {
+          const usersRef = collection(db, 'users');
+          const userSnapshot = await getDocs(query(usersRef, limit(1)));
+          const isFirstUser = userSnapshot.empty;
+          const preAuthData = preAuthDoc?.data();
+
+          await setDoc(doc(db, 'users', userCredential.user.uid), {
+            email: normalizedEmail,
+            fullName: fullName || preAuthData?.fullName || 'Cán bộ',
+            role: preAuthData?.role || (isFirstUser ? 'admin' : 'viewer'),
+            position: preAuthData?.position || (isFirstUser ? 'Quản trị viên hệ thống' : 'Cán bộ'),
+            createdAt: new Date().toISOString()
+          });
+        }
       }
     } catch (err: any) {
       console.error("Auth error:", err);

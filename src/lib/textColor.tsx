@@ -80,12 +80,58 @@ export function parseColorSegments(text: string): ColoredSegment[] {
   return parts;
 }
 
-export function ColoredText({ text, className }: { text: string; className?: string }) {
+export function breakTextAfterSemicolon(text: string): string {
+  if (!text) return '';
+  return text.replace(/;[ \t]*(?:\r?\n)?[ \t]*(?=\S)/g, ';\n');
+}
+
+export function breakSegmentsAfterSemicolon(segments: ColoredSegment[]): ColoredSegment[] {
+  const result: ColoredSegment[] = [];
+  let pendingNewlineAfterSemicolon = false;
+
+  for (const seg of segments) {
+    let text = seg.text;
+
+    if (pendingNewlineAfterSemicolon) {
+      const trimmedStart = text.replace(/^[ \t]*(?:\r?\n)?[ \t]*/, '');
+      if (!trimmedStart) {
+        continue;
+      }
+      text = `\n${trimmedStart}`;
+      pendingNewlineAfterSemicolon = false;
+    }
+
+    text = breakTextAfterSemicolon(text);
+
+    if (/;[ \t]*$/.test(text)) {
+      text = text.replace(/;[ \t]*$/, ';');
+      pendingNewlineAfterSemicolon = true;
+    }
+
+    if (text) {
+      result.push(seg.color ? { text, color: seg.color } : { text });
+    }
+  }
+
+  return result;
+}
+
+export function ColoredText({
+  text,
+  className,
+  breakAfterSemicolon = false,
+}: {
+  text: string;
+  className?: string;
+  breakAfterSemicolon?: boolean;
+}) {
   if (!text) return null;
 
-  const segments = parseColorSegments(text);
+  const parsed = parseColorSegments(text);
+  const segments = breakAfterSemicolon ? breakSegmentsAfterSemicolon(parsed) : parsed;
   if (segments.length === 0) {
-    return <span className={className}>{stripColorTags(text)}</span>;
+    const clean = stripColorTags(text);
+    return <span className={className}>{breakAfterSemicolon ? breakTextAfterSemicolon(clean) : clean}</span>;
   }
 
   return (
