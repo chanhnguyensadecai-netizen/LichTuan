@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { db, auth, OperationType, handleFirestoreError } from '../lib/firebase';
 import { collection, addDoc, updateDoc, doc } from 'firebase/firestore';
-import { Schedule, ScheduleType, Priority, UserProfile } from '../types';
+import { Schedule, ScheduleAttachment, ScheduleType, Priority, UserProfile } from '../types';
 import { 
   X, 
   Save, 
@@ -12,18 +12,23 @@ import {
   Users, 
   AlertCircle,
   FileText,
-  Bookmark,
   Sparkles,
   Loader2,
-  CheckCircle,
-  Clock3,
   Mic,
   MicOff,
   Palette,
-  RotateCcw
+  RotateCcw,
+  Paperclip
 } from 'lucide-react';
 import { parseScheduleWithAI } from '../services/geminiService';
 import { ColoredText, stripColorTags } from '../lib/textColor';
+import {
+  MAX_ATTACHMENTS_PER_SCHEDULE,
+  deleteScheduleAttachment,
+  formatFileSize,
+  uploadScheduleAttachment,
+  validateAttachmentFile,
+} from '../lib/attachments';
 
 interface ScheduleFormProps {
   onSuccess: () => void;
@@ -33,6 +38,8 @@ interface ScheduleFormProps {
 }
 
 export default function ScheduleForm({ onSuccess, onCancel, initialData, profile }: ScheduleFormProps) {
+  const isEditing = Boolean(initialData?.id);
+
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -54,10 +61,16 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
   const [isAiParsing, setIsAiParsing] = useState(false);
   const [isListening, setIsListening] = useState(false);
 
+  const [existingAttachments, setExistingAttachments] = useState<ScheduleAttachment[]>([]);
+  const [removedAttachments, setRemovedAttachments] = useState<ScheduleAttachment[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [attachmentError, setAttachmentError] = useState('');
+
   const recognitionRef = useRef<any>(null);
   const baseAiTextRef = useRef('');
   const finalTranscriptRef = useRef('');
   const titleTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   const COLOR_PRESETS = [
     { label: 'Đỏ', color: '#da251d' },
@@ -198,6 +211,50 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
     }
   };
 
+  const handleAttachmentSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files: File[] = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setAttachmentError('');
+    const currentTotal = existingAttachments.length + pendingFiles.length;
+    const remainingSlots = MAX_ATTACHMENTS_PER_SCHEDULE - currentTotal;
+
+    if (remainingSlots <= 0) {
+      setAttachmentError(`Mỗi lịch chỉ được đính kèm tối đa ${MAX_ATTACHMENTS_PER_SCHEDULE} tệp.`);
+      return;
+    }
+
+    const accepted: File[] = [];
+    for (const file of files.slice(0, remainingSlots)) {
+      const errMsg = validateAttachmentFile(file);
+      if (errMsg) {
+        setAttachmentError(errMsg);
+        continue;
+      }
+      accepted.push(file);
+    }
+
+    if (files.length > remainingSlots) {
+      setAttachmentError(`Chỉ có thể thêm tối đa ${MAX_ATTACHMENTS_PER_SCHEDULE} tệp cho một lịch.`);
+    }
+
+    if (accepted.length > 0) {
+      setPendingFiles((prev) => [...prev, ...accepted]);
+    }
+  };
+
+  const removeExistingAttachment = (id: string) => {
+    const target = existingAttachments.find((a) => a.id === id);
+    if (!target) return;
+    setExistingAttachments((prev) => prev.filter((a) => a.id !== id));
+    setRemovedAttachments((prev) => [...prev, target]);
+  };
+
+  const removePendingFile = (idx: number) => {
+    setPendingFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleAiImport = async (autoSave = false) => {
     if (!aiText.trim()) return;
     setIsAiParsing(true);
@@ -225,13 +282,23 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
           setLoading(true);
           try {
             const finalStatus = (['admin', 'office', 'leader'].includes(profile.role)) ? 'approved' : 'pending';
-            await addDoc(collection(db, 'schedules'), {
+            const docRef = await addDoc(collection(db, 'schedules'), {
               ...newFormData,
               status: finalStatus,
               createdBy: auth.currentUser?.uid,
               createdAt: new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });
+            if (pendingFiles.length > 0) {
+              const uploaded: ScheduleAttachment[] = [];
+              for (const file of pendingFiles) {
+                uploaded.push(await uploadScheduleAttachment(docRef.id, file));
+              }
+              await updateDoc(docRef, {
+                attachments: uploaded,
+                updatedAt: new Date().toISOString(),
+              });
+            }
             onSuccess();
           } catch (err: any) {
             console.error("Quick add error:", err);
@@ -267,37 +334,71 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
         notes: initialData.notes || '',
         status: initialData.status || 'pending',
       });
+      setExistingAttachments(initialData.id && Array.isArray(initialData.attachments) ? initialData.attachments : []);
+      setRemovedAttachments([]);
+      setPendingFiles([]);
+      setAttachmentError('');
     }
   }, [initialData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setAttachmentError('');
 
     try {
-      const payload = {
-        ...formData,
-        updatedAt: new Date().toISOString(),
-      };
+      const nowIso = new Date().toISOString();
 
-      if (initialData) {
-        await updateDoc(doc(db, 'schedules', initialData.id), payload);
+      if (initialData?.id) {
+        const uploadedNew: ScheduleAttachment[] = [];
+        for (const file of pendingFiles) {
+          uploadedNew.push(await uploadScheduleAttachment(initialData.id, file));
+        }
+
+        for (const removed of removedAttachments) {
+          await deleteScheduleAttachment(initialData.id, removed);
+        }
+
+        const nextAttachments = [...existingAttachments, ...uploadedNew];
+        await updateDoc(doc(db, 'schedules', initialData.id), {
+          ...formData,
+          attachments: nextAttachments,
+          updatedAt: nowIso,
+        });
       } else {
         const finalStatus = ['admin', 'office', 'leader'].includes(profile.role) ? 'approved' : 'pending';
-        await addDoc(collection(db, 'schedules'), {
-          ...payload,
+        const docRef = await addDoc(collection(db, 'schedules'), {
+          ...formData,
           status: finalStatus,
           createdBy: auth.currentUser?.uid,
-          createdAt: new Date().toISOString(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
         });
+
+        if (pendingFiles.length > 0) {
+          const uploaded: ScheduleAttachment[] = [];
+          for (const file of pendingFiles) {
+            uploaded.push(await uploadScheduleAttachment(docRef.id, file));
+          }
+          await updateDoc(docRef, {
+            attachments: uploaded,
+            updatedAt: new Date().toISOString(),
+          });
+        }
       }
       onSuccess();
-    } catch (err) {
-      handleFirestoreError(err, initialData ? OperationType.UPDATE : OperationType.CREATE, 'schedules');
+    } catch (err: any) {
+      if (err?.message?.includes('tệp') || err?.message?.includes('2 MB')) {
+        setAttachmentError(err.message);
+      } else {
+        handleFirestoreError(err, initialData?.id ? OperationType.UPDATE : OperationType.CREATE, 'schedules');
+      }
     } finally {
       setLoading(false);
     }
   };
+
+  const totalAttachments = existingAttachments.length + pendingFiles.length;
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -308,7 +409,7 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
               <Calendar className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-xl font-bold uppercase tracking-tight">{initialData ? 'Cập nhật lịch công tác' : 'Thêm lịch công tác mới'}</h3>
+              <h3 className="text-xl font-bold uppercase tracking-tight">{isEditing ? 'Cập nhật lịch công tác' : 'Thêm lịch công tác mới'}</h3>
               <p className="text-red-100 text-xs opacity-80 uppercase tracking-widest font-medium">Đảng uỷ Xã</p>
             </div>
           </div>
@@ -456,6 +557,92 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
                     <span className="font-bold"><ColoredText text={formData.title} /></span>
                   </div>
                 )}
+
+                {/* File đính kèm ngay dưới nội dung công tác */}
+                <div className="mt-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                      <Paperclip className="w-3.5 h-3.5 text-red-600" />
+                      Tệp đính kèm ({totalAttachments}/{MAX_ATTACHMENTS_PER_SCHEDULE})
+                    </span>
+                    <input
+                      ref={attachmentInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp,.zip,.rar"
+                      onChange={handleAttachmentSelect}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => attachmentInputRef.current?.click()}
+                      disabled={loading || totalAttachments >= MAX_ATTACHMENTS_PER_SCHEDULE}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-red-50 text-red-700 border border-red-200 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <Paperclip className="w-3.5 h-3.5" /> Chèn file (Word, Excel, PDF...)
+                    </button>
+                  </div>
+
+                  {totalAttachments > 0 ? (
+                    <div className="space-y-1.5">
+                      {existingAttachments.map((att) => (
+                        <div
+                          key={att.id}
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Paperclip className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                            <span className="font-semibold text-slate-700 truncate">{att.name}</span>
+                            <span className="text-[10px] text-slate-400 shrink-0">
+                              ({formatFileSize(att.size)})
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeExistingAttachment(att.id)}
+                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer shrink-0"
+                            title="Xóa tệp đính kèm"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                      {pendingFiles.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="flex items-center justify-between gap-2 px-3 py-1.5 bg-red-50/50 border border-red-200 rounded-xl text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Paperclip className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                            <span className="font-semibold text-slate-800 truncate">{file.name}</span>
+                            <span className="text-[10px] text-slate-500 shrink-0">
+                              ({formatFileSize(file.size)} • Mới)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removePendingFile(idx)}
+                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer shrink-0"
+                            title="Gỡ tệp"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 italic">
+                      Chèn giấy mời, tài liệu họp (Word, Excel, PDF, ảnh... tối đa 2 MB/tệp) để hiển thị ngay dưới nội dung lịch.
+                    </p>
+                  )}
+
+                  {attachmentError && (
+                    <p className="text-[11px] text-red-600 font-medium flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      {attachmentError}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -560,7 +747,7 @@ export default function ScheduleForm({ onSuccess, onCancel, initialData, profile
               {loading ? 'Đang lưu...' : (
                 <>
                   <Save className="w-5 h-5" />
-                  {initialData ? 'Cập nhật' : 'Thêm vào lịch'}
+                  {isEditing ? 'Cập nhật' : 'Thêm vào lịch'}
                 </>
               )}
             </button>

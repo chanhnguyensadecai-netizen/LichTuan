@@ -15,6 +15,7 @@ import { Printer, Download, ChevronLeft, ChevronRight, Clock, MapPin, Users, Sha
 import { TYPE_CONFIG } from '../constants';
 import { ColoredText, stripColorTags } from '../lib/textColor';
 import { exportWeeklyScheduleToPdf } from '../lib/pdf';
+import ScheduleAttachments from './ScheduleAttachments';
 
 interface WeeklyViewProps {
   schedules: Schedule[];
@@ -226,7 +227,10 @@ export default function WeeklyView({ schedules, orgName }: WeeklyViewProps) {
                       <td className="border-2 border-black p-2 align-top text-left">
                         <div className="flex gap-1">
                           <span className="shrink-0">-</span>
-                          <span className="font-medium leading-tight"><ColoredText text={s.title} /></span>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-medium leading-tight"><ColoredText text={s.title} /></span>
+                            <ScheduleAttachments scheduleId={s.id} attachments={s.attachments} compact />
+                          </div>
                         </div>
                       </td>
                       <td className="border-2 border-black p-2 align-top text-left">

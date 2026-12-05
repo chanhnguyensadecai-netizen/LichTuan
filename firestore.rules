@@ -48,7 +48,27 @@ service cloud.firestore {
           && data.status in ['pending', 'approved', 'rejected']
           && data.createdBy is string
           && data.createdAt is string
-          && data.updatedAt is string;
+          && data.updatedAt is string
+          && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 5));
+    }
+
+    function isValidAttachment(data) {
+      return data.keys().hasAll(['id', 'name', 'mimeType', 'size', 'chunkCount', 'createdBy', 'createdAt'])
+          && data.keys().hasOnly(['id', 'name', 'mimeType', 'size', 'chunkCount', 'createdBy', 'createdAt'])
+          && data.id is string && data.id.size() <= 128
+          && data.name is string && data.name.size() >= 1 && data.name.size() <= 255
+          && data.mimeType is string && data.mimeType.size() <= 150
+          && data.size is int && data.size > 0 && data.size <= 2097152
+          && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 4
+          && data.createdBy == request.auth.uid
+          && data.createdAt is string && data.createdAt.size() <= 40;
+    }
+
+    function isValidAttachmentChunk(data) {
+      return data.keys().hasAll(['index', 'data'])
+          && data.keys().hasOnly(['index', 'data'])
+          && data.index is int && data.index >= 0 && data.index < 4
+          && data.data is string && data.data.size() >= 1 && data.data.size() <= 800000;
     }
 
     // User profiles
@@ -71,6 +91,30 @@ service cloud.firestore {
                     && isValidSchedule(incoming())
                     && (incoming().status != 'approved' || hasRole(['admin', 'office']));
       allow delete: if hasRole(['admin', 'office', 'leader']);
+
+      match /attachments/{attachmentId} {
+        allow read: if true;
+        allow create, update: if hasRole(['admin', 'office', 'leader'])
+                              && isValidId(scheduleId)
+                              && isValidId(attachmentId)
+                              && isValidAttachment(incoming());
+        allow delete: if hasRole(['admin', 'office', 'leader'])
+                      && isValidId(scheduleId)
+                      && isValidId(attachmentId);
+
+        match /chunks/{chunkId} {
+          allow read: if true;
+          allow create, update: if hasRole(['admin', 'office', 'leader'])
+                                && isValidId(scheduleId)
+                                && isValidId(attachmentId)
+                                && isValidId(chunkId)
+                                && isValidAttachmentChunk(incoming());
+          allow delete: if hasRole(['admin', 'office', 'leader'])
+                        && isValidId(scheduleId)
+                        && isValidId(attachmentId)
+                        && isValidId(chunkId);
+        }
+      }
     }
 
     // Settings

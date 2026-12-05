@@ -29,12 +29,41 @@
         "type": { "type": "string", "enum": ["meeting", "fieldwork", "event", "other"] },
         "priority": { "type": "string", "enum": ["low", "medium", "high"] },
         "notes": { "type": "string" },
+        "attachments": {
+          "type": "array",
+          "description": "Metadata for attached documents belonging to this schedule"
+        },
         "createdBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
       },
       "required": ["title", "date", "startTime", "type", "priority", "status"]
+    },
+    "ScheduleAttachment": {
+      "title": "Schedule Attachment",
+      "description": "Attached document metadata stored under a schedule",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 255 },
+        "mimeType": { "type": "string", "maxLength": 150 },
+        "size": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "mimeType", "size", "chunkCount", "createdBy", "createdAt"]
+    },
+    "ScheduleAttachmentChunk": {
+      "title": "Schedule Attachment Chunk",
+      "description": "Chunked base64 payload for an attached document",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer" },
+        "data": { "type": "string", "maxLength": 800000 }
+      },
+      "required": ["index", "data"]
     },
     "Settings": {
       "title": "System Settings",
@@ -58,6 +87,14 @@
     "schedules": {
       "schema": "Schedule",
       "description": "Centralized work schedules"
+    },
+    "/schedules/{scheduleId}/attachments/{attachmentId}": {
+      "schema": "ScheduleAttachment",
+      "description": "Attached files metadata for a schedule"
+    },
+    "/schedules/{scheduleId}/attachments/{attachmentId}/chunks/{chunkId}": {
+      "schema": "ScheduleAttachmentChunk",
+      "description": "Chunked content of an attached file"
     },
     "settings": {
       "schema": "Settings",

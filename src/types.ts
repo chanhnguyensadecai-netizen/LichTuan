@@ -12,6 +12,15 @@ export interface UserProfile {
 export type ScheduleType = 'meeting' | 'fieldwork' | 'event' | 'other';
 export type Priority = 'low' | 'medium' | 'high';
 
+export interface ScheduleAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  chunkCount: number;
+  uploadedAt: string;
+}
+
 export interface Schedule {
   id: string;
   title: string;
@@ -25,6 +34,7 @@ export interface Schedule {
   type: ScheduleType;
   priority: Priority;
   notes: string;
+  attachments?: ScheduleAttachment[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;

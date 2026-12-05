@@ -28,6 +28,8 @@ import { deleteDoc, doc, updateDoc, collection, addDoc } from 'firebase/firestor
 import { db, handleFirestoreError, OperationType, auth } from '../lib/firebase';
 import { downloadExcelTemplate, parseExcelFile } from '../lib/excel';
 import { ColoredText, stripColorTags } from '../lib/textColor';
+import { deleteScheduleAttachment } from '../lib/attachments';
+import ScheduleAttachments from './ScheduleAttachments';
 
 interface ScheduleListProps {
   schedules: Schedule[];
@@ -83,16 +85,21 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (schedule: Schedule) => {
     alert('Đang thực hiện xóa lịch...');
-    console.log('Attempting to delete schedule with ID:', id);
+    console.log('Attempting to delete schedule with ID:', schedule.id);
     try {
-      await deleteDoc(doc(db, 'schedules', id));
-      console.log('Delete successful for ID:', id);
+      if (Array.isArray(schedule.attachments)) {
+        for (const att of schedule.attachments) {
+          await deleteScheduleAttachment(schedule.id, att);
+        }
+      }
+      await deleteDoc(doc(db, 'schedules', schedule.id));
+      console.log('Delete successful for ID:', schedule.id);
     } catch (err: any) {
-      console.error('Delete error for ID:', id, err);
+      console.error('Delete error for ID:', schedule.id, err);
       alert('Lỗi khi xóa: ' + (err.message || err));
-      handleFirestoreError(err, OperationType.DELETE, `schedules/${id}`);
+      handleFirestoreError(err, OperationType.DELETE, `schedules/${schedule.id}`);
     }
   };
 
@@ -253,6 +260,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
                           </span>
                         </div>
                         <p className="font-bold text-gray-800 leading-snug"><ColoredText text={s.title} /></p>
+                        <ScheduleAttachments scheduleId={s.id} attachments={s.attachments} compact />
                       </div>
                     </td>
                     <td className="px-6 py-4 border-r border-gray-100 italic text-gray-500">
@@ -321,7 +329,7 @@ export default function ScheduleList({ schedules, role, onEdit, onDuplicate, onA
                               <Edit2 className="w-4 h-4" />
                             </button>
                             <button 
-                              onClick={() => handleDelete(s.id)}
+                              onClick={() => handleDelete(s)}
                               className="p-2.5 text-red-600 hover:bg-red-600 hover:text-white rounded-lg transition-all cursor-pointer shadow-sm hover:shadow-md border border-transparent hover:border-red-700"
                               title="Xóa vĩnh viễn"
                             >
