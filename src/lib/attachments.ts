@@ -5,6 +5,26 @@ import { ScheduleAttachment } from '../types';
 export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024; // 2 MB per file
 export const MAX_ATTACHMENTS_PER_SCHEDULE = 5;
 const CHUNK_SIZE_CHARS = 720_000;
+const MAX_CACHED_BLOBS = 15;
+
+const attachmentBlobCache = new Map<string, Blob>();
+const inflightBlobRequests = new Map<string, Promise<Blob>>();
+
+function getAttachmentCacheKey(scheduleId: string, attachment: ScheduleAttachment): string {
+  return `${scheduleId}:${attachment.id}:${attachment.uploadedAt || ''}:${attachment.size}`;
+}
+
+function setCachedBlob(key: string, blob: Blob) {
+  if (attachmentBlobCache.has(key)) {
+    attachmentBlobCache.delete(key);
+  } else if (attachmentBlobCache.size >= MAX_CACHED_BLOBS) {
+    const oldestKey = attachmentBlobCache.keys().next().value;
+    if (oldestKey) {
+      attachmentBlobCache.delete(oldestKey);
+    }
+  }
+  attachmentBlobCache.set(key, blob);
+}
 
 const EXTENSION_MIME_MAP: Record<string, string> = {
   pdf: 'application/pdf',
@@ -131,28 +151,52 @@ export async function fetchAttachmentBlob(
   scheduleId: string,
   attachment: ScheduleAttachment
 ): Promise<Blob> {
-  const chunkCount = Math.max(1, attachment.chunkCount || 1);
-  const chunkRefs = Array.from({ length: chunkCount }, (_, i) =>
-    getDoc(doc(db, 'schedules', scheduleId, 'attachments', attachment.id, 'chunks', `chunk_${i}`))
-  );
-  const snaps = await Promise.all(chunkRefs);
-
-  const base64Parts: string[] = [];
-  for (const snap of snaps) {
-    if (!snap.exists()) {
-      throw new Error(`Không tìm thấy dữ liệu tệp "${attachment.name}".`);
-    }
-    const data = snap.data()?.data;
-    if (typeof data !== 'string') {
-      throw new Error(`Dữ liệu tệp "${attachment.name}" không hợp lệ.`);
-    }
-    base64Parts.push(data);
+  const cacheKey = getAttachmentCacheKey(scheduleId, attachment);
+  const cached = attachmentBlobCache.get(cacheKey);
+  if (cached) {
+    // Refresh recency
+    setCachedBlob(cacheKey, cached);
+    return cached;
   }
 
-  const fullBase64 = base64Parts.join('');
-  const bytes = base64ToUint8Array(fullBase64);
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return new Blob([buffer], { type: attachment.mimeType || 'application/octet-stream' });
+  const inflight = inflightBlobRequests.get(cacheKey);
+  if (inflight) {
+    return inflight;
+  }
+
+  const fetchPromise = (async () => {
+    const chunkCount = Math.max(1, attachment.chunkCount || 1);
+    const chunkRefs = Array.from({ length: chunkCount }, (_, i) =>
+      getDoc(doc(db, 'schedules', scheduleId, 'attachments', attachment.id, 'chunks', `chunk_${i}`))
+    );
+    const snaps = await Promise.all(chunkRefs);
+
+    const base64Parts: string[] = [];
+    for (const snap of snaps) {
+      if (!snap.exists()) {
+        throw new Error(`Không tìm thấy dữ liệu tệp "${attachment.name}".`);
+      }
+      const data = snap.data()?.data;
+      if (typeof data !== 'string') {
+        throw new Error(`Dữ liệu tệp "${attachment.name}" không hợp lệ.`);
+      }
+      base64Parts.push(data);
+    }
+
+    const fullBase64 = base64Parts.join('');
+    const bytes = base64ToUint8Array(fullBase64);
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const blob = new Blob([buffer], { type: attachment.mimeType || 'application/octet-stream' });
+    setCachedBlob(cacheKey, blob);
+    return blob;
+  })();
+
+  inflightBlobRequests.set(cacheKey, fetchPromise);
+  try {
+    return await fetchPromise;
+  } finally {
+    inflightBlobRequests.delete(cacheKey);
+  }
 }
 
 export async function downloadScheduleAttachment(
@@ -177,6 +221,13 @@ export async function deleteScheduleAttachment(
   scheduleId: string,
   attachment: ScheduleAttachment
 ): Promise<void> {
+  const prefix = `${scheduleId}:${attachment.id}:`;
+  for (const key of Array.from(attachmentBlobCache.keys())) {
+    if (key.startsWith(prefix)) {
+      attachmentBlobCache.delete(key);
+    }
+  }
+
   const chunkCount = Math.max(1, attachment.chunkCount || 1);
   for (let i = 0; i < chunkCount; i++) {
     try {
